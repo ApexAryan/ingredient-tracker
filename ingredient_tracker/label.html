@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label ingredient changes</title>
+<style>
+:root{--bg:#f7f8f6;--card:#fff;--ink:#1d2420;--dim:#5d6862;--line:#d9dfda;--accent:#1f6b4a;--gone:#fbdcd6;--gone-ink:#8a2412;--new:#d3eedd;--new-ink:#12573a}
+@media (prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e8edea;--dim:#9aa69f;--line:#343d38;--accent:#6fcf9f;--gone:#532219;--gone-ink:#ffc9bd;--new:#174531;--new-ink:#bff0d5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:20px 20px 120px}
+.top{display:flex;justify-content:space-between;color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
+progress{width:100%;height:6px;margin:8px 0 20px;accent-color:var(--accent)}
+h1{font-size:24px;line-height:1.25;margin:0;text-wrap:balance}
+.brand{color:var(--dim);margin:2px 0 18px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:720px){.pair{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+h2{font-size:14px;margin:0 0 6px;color:var(--dim);font-weight:600}
+.text{overflow-wrap:anywhere}
+mark{border-radius:3px;padding:1px 2px}
+#old mark{background:var(--gone);color:var(--gone-ink);text-decoration:line-through}
+#new mark{background:var(--new);color:var(--new-ink)}
+details{margin-top:20px;color:var(--dim)} summary{cursor:pointer;color:var(--ink)} li{margin:4px 0}
+.bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 20px}
+.bar div{max-width:1040px;margin:0 auto;display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)} button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}
+#back{margin-left:auto} kbd{font:inherit;opacity:.7;margin-left:6px}
+#error{color:var(--gone-ink);background:var(--gone);padding:8px 12px;border-radius:8px;margin-bottom:12px}
+</style>
+<main>
+  <div class="top"><span id="count"></span><span>Saved as you go</span></div>
+  <progress id="progress"></progress>
+  <p id="error" role="alert" hidden></p>
+  <div id="card">
+    <h1 id="name"></h1><p class="brand" id="brand"></p>
+    <div class="pair">
+      <section><h2>Before</h2><div class="text" id="old"></div></section>
+      <section><h2>After</h2><div class="text" id="new"></div></section>
+    </div>
+  </div>
+  <details open><summary>How to decide</summary>
+    <ul>
+      <li><b>Real change:</b> an ingredient was added, removed or swapped, including inside parentheses. "Kosher gelatin" to "gelatin" counts, because the source can differ. A completely different list also counts.</li>
+      <li><b>Not real:</b> only capitals, punctuation, spelling, order or wording changed. "Salt" to "sea salt", "organic sugar" to "sugar" (tracked separately), "cane sugar" to "sugar" and "vitamin C" to "ascorbic acid" are not real changes.</li>
+      <li><b>Ignore</b> allergy statements such as "Contains: milk" and "May contain nuts".</li>
+      <li><b>Not sure:</b> use it when the text is cut off or you can't tell. These are left out of the score.</li>
+    </ul>
+    <p>Highlights only show which words differ. They don't mean the change is real.</p>
+  </details>
+</main>
+<div class="bar"><div id="buttons">
+  <button data-label="real">Real change<kbd>1</kbd></button>
+  <button data-label="not_real">Not real<kbd>2</kbd></button>
+  <button data-label="unsure">Not sure<kbd>3</kbd></button>
+  <button id="back">Back<kbd>←</kbd></button>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+let items = [], labels = {}, at = 0, busy = false;
+
+const words = s => s.match(/[\p{L}\p{N}%&'’-]+|[^\p{L}\p{N}%&'’-]+/gu) || [];
+const key = w => /[\p{L}\p{N}]/u.test(w) ? w.toUpperCase() : null;
+
+// Mark words that are not part of the longest common sequence of words.
+function diff(a, b) {
+  const A = words(a), B = words(b), x = A.map((w, i) => [key(w), i]).filter(p => p[0]), y = B.map((w, i) => [key(w), i]).filter(p => p[0]);
+  const n = x.length, m = y.length, L = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = x[i][0] === y[j][0] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const goneA = new Set(x.map(p => p[1])), newB = new Set(y.map(p => p[1]));
+  for (let i = 0, j = 0; i < n && j < m;)
+    if (x[i][0] === y[j][0]) { goneA.delete(x[i++][1]); newB.delete(y[j++][1]); }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+  return [[A, goneA], [B, newB]];
+}
+function fill(el, [parts, marked]) {
+  el.replaceChildren(...parts.map((w, i) => {
+    if (!marked.has(i)) return document.createTextNode(w);
+    const m = document.createElement('mark'); m.textContent = w; return m;
+  }));
+}
+function show() {
+  const done = items.filter(i => labels[i.id]).length, item = items[at];
+  $('count').textContent = done === items.length ? `All ${done} labeled. Thank you! You can close this page.` : `${done} of ${items.length} labeled`;
+  $('progress').max = items.length; $('progress').value = done;
+  $('name').textContent = item.product_name || 'Unnamed product';
+  $('brand').textContent = item.brand || '';
+  const [a, b] = diff(item.old_ingredients, item.new_ingredients);
+  fill($('old'), a); fill($('new'), b);
+  document.querySelectorAll('[data-label]').forEach(e => e.setAttribute('aria-pressed', labels[item.id] === e.dataset.label));
+  $('back').disabled = at === 0;
+  scrollTo(0, 0);
+}
+async function choose(label) {
+  if (busy) return; busy = true;
+  const id = items[at].id;
+  try {
+    const r = await fetch('/label', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id, label})});
+    if (!r.ok) throw 0;
+    labels[id] = label; $('error').hidden = true;
+    if (at < items.length - 1) at++;
+    show();
+  } catch { $('error').textContent = "That label wasn't saved. Check that the labeling program is still running, then try again."; $('error').hidden = false; }
+  busy = false;
+}
+const back = () => { if (at > 0) { at--; show(); } };
+$('buttons').onclick = e => { const b = e.target.closest('button'); if (!b) return; b.blur(); b.dataset.label ? choose(b.dataset.label) : back(); };
+onkeydown = e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const l = {1: 'real', 2: 'not_real', 3: 'unsure'}[e.key];
+  if (l) choose(l); else if (e.key === 'ArrowLeft') back();
+};
+fetch('/items').then(r => r.json()).then(d => {
+  items = d.items; labels = d.labels;
+  const next = items.findIndex(i => !labels[i.id]); at = next < 0 ? items.length - 1 : next; show();
+});
+</script>
+</html>
