@@ -9,6 +9,21 @@ services:
     environment:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
 
+  # Only the Snowflake steps can see the login key. The account name comes from .env.
+  snowflake:
+    profiles: [snowflake]
+    image: ingredient-tracker:dev
+    volumes:
+      - .:/app
+      - ~/.snowflake/ingredient_tracker/rsa_key.p8:/run/snowflake/rsa_key.p8:ro
+    environment:
+      SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:-}
+      SNOWFLAKE_USER: INGREDIENT_LOADER
+      SNOWFLAKE_ROLE: INGREDIENT_ROLE
+      SNOWFLAKE_WAREHOUSE: INGREDIENT_WH
+      SNOWFLAKE_DATABASE: INGREDIENT_TRACKER
+      SNOWFLAKE_KEY_FILE: /run/snowflake/rsa_key.p8
+
   # Started with "make airflow", never by "make all".
   airflow:
     profiles: [airflow]
