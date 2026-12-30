@@ -16,11 +16,16 @@ jobs:
       matrix:
         include:
           - name: unit tests
+            target: app
             command: python -m pytest -q
           - name: whole pipeline on sample data
+            target: app
             command: python tests/smoke.py
+          - name: Airflow pipeline
+            target: airflow
+            command: /opt/airflow-venv/bin/python -m pytest -q tests/test_dag.py
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -t ingredient-tracker .
+      - run: docker build --target ${{ matrix.target }} -t ingredient-tracker .
       - run: docker run --rm ingredient-tracker ${{ matrix.command }}

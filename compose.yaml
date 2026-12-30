@@ -1,8 +1,31 @@
 services:
   spark:
-    build: .
+    build:
+      context: .
+      target: app
     image: ingredient-tracker:dev
     volumes:
       - .:/app
     environment:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+
+  # Started with "make airflow", never by "make all".
+  airflow:
+    profiles: [airflow]
+    build:
+      context: .
+      target: airflow
+    image: ingredient-tracker-airflow:dev
+    init: true
+    volumes:
+      - .:/app
+      - airflow-home:/opt/airflow
+    environment:
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+      # No login: the page is only reachable from this computer (see ports).
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    ports:
+      - "127.0.0.1:8081:8080"
+
+volumes:
+  airflow-home:

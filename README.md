@@ -90,6 +90,25 @@ python3 -m ingredient_tracker.evaluate final
 `make smoke` runs every step on a tiny made-up USDA file and checks the answers. GitHub Actions runs
 it and the unit tests on every push (`.github/workflows/ci.yml`).
 
+## Run it on a schedule with Airflow
+
+```bash
+make airflow
+```
+
+Then open http://localhost:8081. There is no login, because the page is only reachable from this
+computer. Stop it with `make airflow-stop`.
+
+Every Monday the pipeline checks USDA's download page. USDA publishes about twice a year, so most
+weeks the first step finds nothing and the rest are skipped. When a new release appears, it runs:
+
+`check → download → bronze → history → changes → dbt_build → report → finish`
+
+- A release only counts as done after `finish`, so a run that fails is tried again the next week.
+- To rebuild with nothing new, for example after changing the parser, trigger it with `force` on.
+- It only runs while Docker and this computer are on.
+- Each new release takes about 2 GB of disk space.
+
 ## Things to know about the data
 
 - Each USDA release is cumulative. The October 2026 file contains every April 2026 record,

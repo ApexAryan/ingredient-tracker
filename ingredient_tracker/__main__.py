@@ -1,4 +1,4 @@
-"""Command line: python -m ingredient_tracker {download,bronze,history,changes,report,all,sample,final-sample}"""
+"""Command line: python -m ingredient_tracker {check,download,bronze,history,changes,report,finish,all,sample,final-sample}"""
 import argparse
 import subprocess
 import sys
@@ -6,20 +6,36 @@ import time
 
 from pyspark.sql import functions as F
 
-from . import config, download, history, sample
+from . import config, download, history, releases, sample
 from .bronze import build_bronze
 from .changes import ingredient_changes
 from .spark import get_spark
 
 
+NOTHING_NEW = 99  # Airflow marks a task that exits with 99 as skipped, along with the tasks after it.
+
+
+def run_check(force=False):
+    unfinished = releases.check()
+    print(f"releases: {', '.join(releases.to_load())}")
+    if not (unfinished or force):
+        print("nothing new to load")
+        sys.exit(NOTHING_NEW)
+
+
+def run_finish():
+    releases.finish()
+    print(f"finished: {', '.join(releases.to_load())}")
+
+
 def run_download():
-    for r in config.RELEASES:
+    for r in releases.to_load():
         download.unpack(download.fetch(r))
         print(f"{r}: ready")
 
 
 def run_bronze():
-    for r in config.RELEASES:
+    for r in releases.to_load():
         folder = config.RAW / r
         rows = build_bronze(get_spark(), folder / "branded_food.csv", folder / "food.csv", r, config.BRONZE)
         print(f"{r}: {rows:,} rows")
@@ -30,7 +46,7 @@ def run_history():
     records_path, versions_path = str(config.SILVER / "records"), str(config.SILVER / "ingredient_versions")
     # Read the releases by name so a leftover folder can never slip in.
     bronze = spark.read.option("basePath", str(config.BRONZE)).parquet(
-        *[str(config.BRONZE / f"release_date={r}") for r in config.RELEASES])
+        *[str(config.BRONZE / f"release_date={r}") for r in releases.to_load()])
     history.us_only(history.clean_records(bronze)).write.mode("overwrite").parquet(records_path)
     records = spark.read.parquet(records_path)
     history.ingredient_versions(records).write.mode("overwrite").parquet(versions_path)
@@ -105,14 +121,18 @@ STEPS = {"download": run_download, "bronze": run_bronze, "history": run_history,
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(prog="ingredient_tracker")
-    ap.add_argument("step", choices=[*STEPS, "all", "sample", "final-sample"])
-    step = ap.parse_args().step
-    if step == "all":
+    ap.add_argument("step", choices=["check", *STEPS, "finish", "all", "sample", "final-sample"])
+    ap.add_argument("--force", action="store_true", help="check: carry on even when nothing is new")
+    args = ap.parse_args()
+    step = args.step
+    if step == "check":
+        run_check(args.force)
+    elif step == "all":
         # A fresh process per step, so one step's memory is released before the next begins.
         for name in STEPS:
             if code := subprocess.call([sys.executable, "-m", "ingredient_tracker", name]):
                 sys.exit(code)
     else:
         start = time.time()
-        (STEPS | {"sample": run_sample, "final-sample": run_final_sample})[step]()
+        (STEPS | {"finish": run_finish, "sample": run_sample, "final-sample": run_final_sample})[step]()
         print(f"[{step}] {time.time() - start:.0f}s")
