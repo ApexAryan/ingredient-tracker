@@ -1,0 +1,8 @@
+services:
+  spark:
+    build: .
+    image: ingredient-tracker:dev
+    volumes:
+      - .:/app
+    environment:
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
