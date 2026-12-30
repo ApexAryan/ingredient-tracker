@@ -14,6 +14,7 @@ import duckdb
 
 from ingredient_tracker.bronze import COLUMNS
 from ingredient_tracker.config import RELEASES
+from ingredient_tracker.site import export
 
 # fdc_id, barcode, name, ingredients, date, country
 ROWS = [
@@ -66,8 +67,11 @@ def main() -> None:
             "lost organic": db.sql("select product_name, ingredient from fct_change_items join dim_products using (barcode) "
                                    "where direction = 'lost_organic'").fetchall(),
         }
+        site = export(db, Path(tmp) / "site")
+        got["on the site"] = [site["changed"], site["dyes"], site["organic"]]
         db.close()
-    want = {"products": 5, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")]}
+    want = {"products": 5, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
+            "on the site": [2, 1, 1]}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")
     print("smoke test passed")

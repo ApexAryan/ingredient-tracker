@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingredient Tracker</title>
+<meta name="description" content="See how the ingredients of US packaged foods have changed, label by label.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23ffd60a'/><path d='M3 4h10M3 8h10M3 12h6' stroke='%23111' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="mark" href="#/">Ingredient Tracker</a>
+    <form id="search" role="search">
+      <label class="hidden" for="q">Search products, brands, barcodes or ingredients</label>
+      <input id="q" type="search" placeholder="Product, brand, barcode or ingredient" autocomplete="off" spellcheck="false">
+    </form>
+    <nav aria-label="Lists">
+      <a href="#/dyes">Dropped dyes</a>
+      <a href="#/organic">Lost organic</a>
+      <a href="#/newest">Newest</a>
+      <a href="#/about">About</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="wrap" tabindex="-1"><p class="note">Loading labels…</p></main>
+<footer class="wrap">
+  <p>Data from <a href="https://fdc.nal.usda.gov/">USDA FoodData Central</a>. Not allergy or medical advice: always read the package in your hand.</p>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to search the labels.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

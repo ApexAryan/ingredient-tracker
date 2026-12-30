@@ -1,6 +1,6 @@
 RUN = docker compose run --rm spark
 
-.PHONY: build test download bronze history changes report all dbt smoke airflow airflow-stop test-dag snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
+.PHONY: build test download bronze history changes report all dbt smoke airflow airflow-stop test-dag site site-open site-test snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
 build:    ; docker compose build
 test:     ; $(RUN) python -m pytest -q
 download: ; $(RUN) python -m ingredient_tracker download
@@ -11,6 +11,10 @@ report:   ; $(RUN) python -m ingredient_tracker report
 all:      ; $(RUN) sh -c "python -m ingredient_tracker all && dbt build && python -m ingredient_tracker finish"
 dbt:      ; $(RUN) dbt build
 smoke:    ; $(RUN) python tests/smoke.py
+
+site-test: ; node --test tests/site.test.mjs
+site:      ; $(RUN) python -m ingredient_tracker.site
+site-open: ; @echo "http://localhost:8770 (Control-C stops it)"; cd site && python3 -m http.server 8770 --bind 127.0.0.1
 
 snowflake:         snowflake-load snowflake-dbt snowflake-compare
 snowflake-load: ; docker compose run --rm snowflake python -m ingredient_tracker.warehouse

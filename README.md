@@ -109,6 +109,17 @@ weeks the first step finds nothing and the rest are skipped. When a new release 
 - It only runs while Docker and this computer are on.
 - Each new release takes about 2 GB of disk space.
 
+## Website
+
+```bash
+make site        # write the site's data files from the dbt tables
+make site-open   # http://localhost:8770, on this computer only
+```
+
+`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 70 MB
+to `site/data/`, split into small files that the browser loads only when needed. That folder is not in
+git, because it can always be rebuilt. Run `make site` again after new data is loaded.
+
 ## Snowflake (optional)
 
 The same dbt models run on Snowflake. Nothing else in the project depends on it.

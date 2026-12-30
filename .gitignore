@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+site/data/
 spark-warehouse/
 metastore_db/
 derby.log

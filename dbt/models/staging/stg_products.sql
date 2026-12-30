@@ -5,6 +5,7 @@ select
     brand_owner,
     branded_food_category as category,
     package_weight,
+    latest_fdc_id,
     first_seen,
     last_verified,
     ingredient_versions as version_count

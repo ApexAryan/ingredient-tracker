@@ -6,4 +6,5 @@ __pycache__
 dbt/target
 dbt/logs
 .env
+site/data
 *.p8
