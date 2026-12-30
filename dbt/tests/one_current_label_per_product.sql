@@ -2,4 +2,4 @@
 select barcode
 from {{ ref('stg_ingredient_versions') }}
 group by barcode
-having count(*) filter (where is_current) <> 1
+having count(case when is_current then 1 end) <> 1

@@ -109,6 +109,20 @@ weeks the first step finds nothing and the rest are skipped. When a new release 
 - It only runs while Docker and this computer are on.
 - Each new release takes about 2 GB of disk space.
 
+## Snowflake (optional)
+
+The same dbt models run on Snowflake. Nothing else in the project depends on it.
+
+1. Make a key pair in `~/.snowflake/ingredient_tracker/` (`rsa_key.p8` and `rsa_key.pub`).
+2. Put the public key in `snowflake/setup.sql` and run that file once in Snowflake. It creates a
+   login that can use only this database and one small warehouse with a spending cap.
+3. Put your account name in `.env`: `SNOWFLAKE_ACCOUNT=ORG-ACCOUNT`.
+4. Run `make dbt`, then `make snowflake`.
+
+`make snowflake` loads the Parquet tables, runs dbt with all its tests, then compares every value in
+the five tables with the local copy. The few places where the two databases need different SQL are in
+`dbt/macros/databases.sql`.
+
 ## Things to know about the data
 
 - Each USDA release is cumulative. The October 2026 file contains every April 2026 record,

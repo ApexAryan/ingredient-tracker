@@ -2,7 +2,8 @@ version: 2
 
 sources:
   - name: silver
-    description: Parquet tables written by the PySpark jobs.
+    description: Tables written by the PySpark jobs. DuckDB reads the Parquet files, Snowflake its loaded copy.
+    schema: "{{ 'raw' if target.type == 'snowflake' else 'silver' }}"
     config:
       meta:
         external_location: "read_parquet('{{ env_var('DATA_DIR') }}/silver/{name}/*.parquet')"

@@ -8,8 +8,8 @@ with current_label as (
 changes as (
     select
         barcode,
-        count(*) filter (where is_real) as real_changes,
-        max(seen_on) filter (where is_real) as last_real_change_seen
+        count(case when is_real then 1 end) as real_changes,
+        max(case when is_real then seen_on end) as last_real_change_seen
     from {{ ref('stg_ingredient_changes') }}
     group by barcode
 )

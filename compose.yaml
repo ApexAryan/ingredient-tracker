@@ -23,6 +23,9 @@ services:
       SNOWFLAKE_WAREHOUSE: INGREDIENT_WH
       SNOWFLAKE_DATABASE: INGREDIENT_TRACKER
       SNOWFLAKE_KEY_FILE: /run/snowflake/rsa_key.p8
+      # Kept apart from the local build, so both can run at the same time.
+      DBT_TARGET_PATH: /tmp/dbt-target
+      DBT_LOG_PATH: /tmp/dbt-logs
 
   # Started with "make airflow", never by "make all".
   airflow:

@@ -16,7 +16,7 @@ select
     d.seen_on as dye_free_label_seen,
     p.last_verified,
     -- "Artificial color" without a number can still be a dye, so the site should say so.
-    regexp_matches(upper(p.current_ingredients), 'ARTIFICIAL COLOR|COLORS? ADDED|ADDED COLOR') as unnamed_color_remains,
+    {{ contains_pattern('upper(p.current_ingredients)', 'ARTIFICIAL COLOR|COLORS? ADDED|ADDED COLOR') }} as unnamed_color_remains,
     d.old_ingredients,
     p.current_ingredients
 from last_drop as d
