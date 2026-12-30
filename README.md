@@ -1,21 +1,39 @@
 # Ingredient Tracker
 
-Tracks how the ingredients of US packaged foods change over time.
+Finds what changed in the ingredients of US packaged foods, by comparing every version of a label that
+USDA keeps for the same barcode.
 
-**Status:** it loads USDA data, builds one history per barcode, and sorts text differences into
-real ingredient changes and formatting. About 8 in 10 changes it flags are real (see Measuring accuracy).
+![The home page, showing a snack that replaced Red 40 and Blue 1 with fruit and vegetable colors](docs/home.jpg)
+
+- **442,131** US products compared, with **54,164** ingredient changes found on 39,727 of them
+- **812** products that listed a numbered dye such as Red 40 before and don't now
+- **81.5%** precision and **97.4%** recall on 200 held-out changes, labeled by AI
+  ([how it was measured](#measuring-accuracy))
+
+```mermaid
+flowchart LR
+  USDA[USDA releases] --> Spark[PySpark<br>clean, build history, compare labels]
+  Spark --> Parquet[(Parquet)]
+  Parquet --> DuckDB[dbt on DuckDB]
+  Parquet --> Snowflake[dbt on Snowflake<br>optional copy]
+  DuckDB --> Site[Static website]
+  Airflow[Airflow<br>checks weekly for a new release] -.-> Spark
+  Airflow -.-> DuckDB
+```
 
 ## Run it
 
-You need Docker. Java and Spark run inside the container.
+You need Docker with about 8 GB of memory. Java, Spark, dbt and Airflow all run inside containers.
 
 ```bash
 make build
-make test
-make all      # download, bronze, history, changes, report
+make smoke    # the whole pipeline on a tiny made-up file, about 30 seconds
+make all      # the real data: downloads about 900 MB, then takes a few minutes
+make site
+make site-open
 ```
 
-The first run downloads about 900 MB. The `data/` folder grows to about 4 GB and is not in git.
+`data/` grows to about 4.5 GB and is not in git. `make test` runs the unit tests.
 
 ## How it works
 
@@ -30,7 +48,7 @@ The first run downloads about 900 MB. The `data/` folder grows to about 4 GB and
 - **`ingredient_versions`**: one row per period an ingredient list was in effect
 - **`records`**: the cleaned USDA records behind both
 
-To add a release, add its date to `RELEASES` in `ingredient_tracker/config.py`.
+New releases are found on USDA's download page by the `check` step, which Airflow runs every week.
 
 An ingredient that stays but is no longer called organic is listed in `lost_organic`. It is kept
 separate from real changes. Labels that use footnotes ("HONEY*") are skipped, because the
@@ -45,7 +63,7 @@ the parser's answer.
 |---|---|
 | `labels/labels.csv` | A person's labels for the first 53 |
 | `labels/ai_labels.csv` | An AI's labels for all 300, saved before it saw the person's |
-| `labels/final_labels.csv` | Both combined; the person settled the disagreements |
+| `labels/final_labels.csv` | Both combined. The person reviewed the 5 disagreements, decided one and accepted the AI's answer on the rest |
 
 The person and the AI agreed on 40 of the 45 changes where both gave a definite answer (89%).
 
@@ -88,7 +106,7 @@ python3 -m ingredient_tracker.evaluate final
 "artificial color" stay in, marked `unnamed_color_remains`.
 
 `make smoke` runs every step on a tiny made-up USDA file and checks the answers. GitHub Actions runs
-it and the unit tests on every push (`.github/workflows/ci.yml`).
+it, the unit tests, the Airflow test and the site test on every push (`.github/workflows/ci.yml`).
 
 ## Run it on a schedule with Airflow
 
@@ -140,10 +158,15 @@ the five tables with the local copy. The few places where the two databases need
   unchanged, so history comes from inside the file, not from comparing files.
 - Most records are old. Only about 4% of products have a record from 2024 or later, so
   always show `last_verified`.
-- `record_date` is when USDA made a record available, not when the recipe changed.
+- `record_date` is when USDA published a record, not when the recipe changed. Companies supply the
+  labels, so `last_verified` means "newest record", not that USDA inspected the product.
 - A text change can be only formatting, such as capital letters.
 - Blank ingredient lists are skipped, because missing data is not a change.
 
 This is not allergy advice. Always check the package.
+
+## How it was built
+
+Built with help from Claude Code, an AI coding assistant.
 
 Source: [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/)
