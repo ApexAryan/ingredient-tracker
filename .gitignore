@@ -8,3 +8,7 @@ __pycache__/
 spark-warehouse/
 metastore_db/
 derby.log
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/

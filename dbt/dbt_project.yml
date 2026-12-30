@@ -1,0 +1,16 @@
+name: ingredient_tracker
+version: "1.0"
+config-version: 2
+profile: ingredient_tracker
+
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+clean-targets: [target]
+
+models:
+  ingredient_tracker:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

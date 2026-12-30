@@ -1,0 +1,9 @@
+ingredient_tracker:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DATA_DIR') }}/warehouse.duckdb"
+      threads: 4
+      settings:
+        memory_limit: 2GB

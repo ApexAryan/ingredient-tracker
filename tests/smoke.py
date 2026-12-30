@@ -1,0 +1,77 @@
+"""Run the whole pipeline on a tiny made-up USDA release: python tests/smoke.py
+
+Needs no download, so it can run on every push. It uses a temporary folder and never
+touches the real data.
+"""
+import csv
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import duckdb
+
+from ingredient_tracker.bronze import COLUMNS
+from ingredient_tracker.config import RELEASES
+
+# fdc_id, barcode, name, ingredients, date, country
+ROWS = [
+    (1, "00000000111112", "Fruit Rings", "SUGAR, OATS, RED 40", "2021-01-01", "United States"),
+    (2, "00000000111112", "Fruit Rings", "Sugar, Oats, Red 40.", "2022-01-01", "United States"),    # formatting
+    (3, "111111", "Placeholder", "SUGAR", "2021-01-01", "New Zealand"),                             # not US
+    (4, "00000000222222", "Candy", "SUGAR, CORN SYRUP, YELLOW 5", "2021-01-01", "United States"),
+    (5, "00000000222222", "Candy", "SUGAR, CORN SYRUP, TURMERIC", "2023-01-01", "United States"),   # dropped dyes
+    (6, "00000000333333", "Gummies", "SUGAR, PECTIN, BLUE 1", "2021-01-01", "United States"),
+    (7, "00000000333333", "Gummies", "SUGAR, PECTIN", "2022-01-01", "United States"),
+    (8, "00000000333333", "Gummies", "SUGAR, PECTIN, BLUE 1", "2023-01-01", "United States"),       # brought them back
+    (9, "00000000444444", "Granola", "ORGANIC OATS, ORGANIC HONEY", "2021-01-01", "United States"),
+    (10, "00000000444444", "Granola", "ORGANIC OATS, HONEY", "2022-01-01", "United States"),        # lost organic
+    (11, "00000000555555", "Water", "", "2022-01-01", "United States"),                             # no list
+]
+
+
+def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def make_release(folder: Path) -> None:
+    folder.mkdir(parents=True)
+    rows = []
+    for fdc_id, gtin, _, ingredients, date, country in ROWS:
+        v = dict(fdc_id=fdc_id, gtin_upc=gtin, brand_owner="Acme", ingredients=ingredients,
+                 modified_date=date, available_date=date, market_country=country)
+        rows.append([v.get(c, "") for c in COLUMNS])
+    write_csv(folder / "branded_food.csv", COLUMNS, rows)
+    write_csv(folder / "food.csv", ["fdc_id", "description"], [[r[0], r[2]] for r in ROWS])
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        for release in RELEASES:
+            make_release(Path(tmp) / "raw" / release)
+        env = os.environ | {"DATA_DIR": tmp}
+        for step in ("bronze", "history", "changes"):
+            subprocess.run([sys.executable, "-m", "ingredient_tracker", step], env=env, check=True)
+        subprocess.run(["dbt", "build", "--target-path", f"{tmp}/target", "--log-path", f"{tmp}/logs"], env=env, check=True)
+
+        db = duckdb.connect(f"{tmp}/warehouse.duckdb", read_only=True)
+        got = {
+            "products": db.sql("select count(*) from dim_products").fetchall()[0][0],
+            "real changes": db.sql("select count(*) from fct_ingredient_changes").fetchall()[0][0],
+            "dye-free now": [r[0] for r in db.sql("select product_name from mart_dye_removals").fetchall()],
+            "lost organic": db.sql("select product_name, ingredient from fct_change_items join dim_products using (barcode) "
+                                   "where direction = 'lost_organic'").fetchall(),
+        }
+        db.close()
+    want = {"products": 5, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")]}
+    if got != want:
+        sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")
+    print("smoke test passed")
+
+
+if __name__ == "__main__":
+    main()

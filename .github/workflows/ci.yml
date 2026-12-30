@@ -1,0 +1,26 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: unit tests
+            command: python -m pytest -q
+          - name: whole pipeline on sample data
+            command: python tests/smoke.py
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t ingredient-tracker .
+      - run: docker run --rm ingredient-tracker ${{ matrix.command }}

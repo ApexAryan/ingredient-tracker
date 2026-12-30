@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: silver
+    description: Parquet tables written by the PySpark jobs.
+    config:
+      meta:
+        external_location: "read_parquet('{{ env_var('DATA_DIR') }}/silver/{name}/*.parquet')"
+    tables:
+      - name: products
+      - name: ingredient_versions
+      - name: ingredient_changes

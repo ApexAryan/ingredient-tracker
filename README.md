@@ -71,6 +71,25 @@ new sample is needed.
 python3 -m ingredient_tracker.evaluate final
 ```
 
+## dbt models
+
+`make dbt` reads the Parquet tables and builds the tables the site will use, in a local DuckDB file
+(`data/warehouse.duckdb`). It takes a few seconds and also runs the data tests.
+
+| Table | One row per |
+|---|---|
+| `dim_products` | product, with its current ingredients and number of real changes |
+| `fct_ingredient_changes` | real ingredient change |
+| `fct_change_items` | ingredient added, removed or no longer organic |
+| `mart_dye_removals` | product that named a numbered dye before and names none now |
+| `mart_changes_by_year` | year a change was first seen |
+
+`mart_dye_removals` leaves a product out if its label might still name a dye. Labels that only say
+"artificial color" stay in, marked `unnamed_color_remains`.
+
+`make smoke` runs every step on a tiny made-up USDA file and checks the answers. GitHub Actions runs
+it and the unit tests on every push (`.github/workflows/ci.yml`).
+
 ## Things to know about the data
 
 - Each USDA release is cumulative. The October 2026 file contains every April 2026 record,

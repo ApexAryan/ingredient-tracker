@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: dim_products
+    columns:
+      - name: barcode
+        data_tests: [unique, not_null]
+      - name: last_verified
+        data_tests: [not_null]
+  - name: fct_ingredient_changes
+    columns:
+      - name: change_id
+        data_tests: [unique, not_null]
+      - name: barcode
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_products'), field: barcode}
+  - name: fct_change_items
+    columns:
+      - name: item_id
+        data_tests: [unique, not_null]
+      - name: direction
+        data_tests:
+          - accepted_values:
+              arguments: {values: [added, removed, lost_organic]}
+  - name: mart_dye_removals
+    columns:
+      - name: barcode
+        data_tests: [unique, not_null]
+  - name: mart_changes_by_year
+    columns:
+      - name: year_seen
+        data_tests: [unique, not_null]
+
+unit_tests:
+  - name: dyes_are_recognized_however_they_are_written
+    model: fct_ingredient_changes
+    given:
+      - input: ref('stg_ingredient_changes')
+        rows:
+          - {change_id: a, is_real: true, old_ingredients: "SUGAR, FD&C RED NO. 40", new_ingredients: "SUGAR, BEET JUICE"}
+          - {change_id: b, is_real: true, old_ingredients: "Sugar, color (yellow lake 5)", new_ingredients: "Sugar, Blue #1"}
+          - {change_id: c, is_real: true, old_ingredients: "SUGAR", new_ingredients: "SUGAR, YELLOW 6 LAKE"}
+          - {change_id: d, is_real: true, old_ingredients: "RED 7-GRAIN RICE, 40 RED BEANS", new_ingredients: "RICE"}
+          - {change_id: e, is_real: false, old_ingredients: "RED 40", new_ingredients: "Red 40"}
+    expect:
+      rows:
+        - {change_id: a, dropped_all_dyes: true, gained_dyes: false}
+        - {change_id: b, dropped_all_dyes: false, gained_dyes: false}
+        - {change_id: c, dropped_all_dyes: false, gained_dyes: true}
+        - {change_id: d, dropped_all_dyes: false, gained_dyes: false}
+
+  - name: products_that_may_still_have_dye_are_not_listed
+    model: mart_dye_removals
+    given:
+      - input: ref('fct_ingredient_changes')
+        rows:
+          - {barcode: clean, version: 2, dropped_all_dyes: true}
+          - {barcode: typo, version: 2, dropped_all_dyes: true}
+          - {barcode: chemical_name, version: 2, dropped_all_dyes: true}
+          - {barcode: came_back, version: 2, dropped_all_dyes: true}
+          - {barcode: never_dropped, version: 2, dropped_all_dyes: false}
+      - input: ref('dim_products')
+        rows:
+          - {barcode: clean, current_ingredients: "SUGAR, RED PEPPER, TURMERIC"}
+          - {barcode: typo, current_ingredients: "SALT, FD&C RED N 40"}
+          - {barcode: chemical_name, current_ingredients: "SUGAR, COLOR (ALLURA RED AC)"}
+          - {barcode: came_back, current_ingredients: "SUGAR, BLUE 1"}
+          - {barcode: never_dropped, current_ingredients: "SUGAR"}
+    expect:
+      rows:
+        - {barcode: clean}
