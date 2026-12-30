@@ -3,6 +3,8 @@
 Finds what changed in the ingredients of US packaged foods, by comparing every version of a label that
 USDA keeps for the same barcode.
 
+**[See the live site](https://apexaryan.github.io/ingredient-tracker/)**
+
 ![The home page, showing a snack that replaced Red 40 and Blue 1 with fruit and vegetable colors](docs/home.jpg)
 
 - **442,131** US products compared, with **54,164** ingredient changes found on 39,727 of them
@@ -136,7 +138,8 @@ make site-open   # http://localhost:8770, on this computer only
 
 `site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 70 MB
 to `site/data/`, split into small files that the browser loads only when needed. That folder is not in
-git, because it can always be rebuilt. Run `make site` again after new data is loaded.
+git, because it can always be rebuilt. Run `make site` again after new data is loaded, then
+`make site-publish` to update the live site on GitHub Pages.
 
 ## Snowflake (optional)
 
