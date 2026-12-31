@@ -47,6 +47,21 @@ models:
     columns:
       - name: swap_id
         data_tests: [unique, not_null]
+  - name: mart_brand_categories
+    columns:
+      - name: brand_category_id
+        data_tests: [unique, not_null]
+      - name: brand_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('mart_brands'), field: brand_key}
+  - name: mart_brands
+    columns:
+      - name: brand_key
+        data_tests: [unique, not_null]
+      - name: brand_name
+        data_tests: [not_null]
 
 unit_tests:
   - name: dyes_are_recognized_however_they_are_written
@@ -86,3 +101,28 @@ unit_tests:
     expect:
       rows:
         - {barcode: clean}
+
+  - name: spellings_of_a_brand_are_counted_together
+    model: mart_brand_categories
+    overrides:
+      vars: {min_brand_products: 3}
+    given:
+      - input: ref('dim_products')
+        rows:
+          - {barcode: a, brand: "KELLOGG'S", category: Cereal, last_verified: 2025-01-01, real_changes: 2}
+          - {barcode: b, brand: "KELLOGG'S", category: Cereal, last_verified: 2020-01-01, real_changes: 0}
+          - {barcode: c, brand: Kelloggs, category: null, last_verified: 2025-01-01, real_changes: 0}
+          - {barcode: d, brand: Small, category: Cereal, last_verified: 2025-01-01, real_changes: 0}
+      - input: ref('mart_health')
+        rows:
+          - {barcode: a, grade: A}
+          - {barcode: b, grade: E}
+          - {barcode: c, grade: null}
+          - {barcode: d, grade: A}
+      - input: ref('mart_dye_removals')
+        rows:
+          - {barcode: b}
+    expect:
+      rows:
+        - {brand_key: KELLOGGS, brand_name: "KELLOGG'S", category: Cereal, products: 2, recent_labels: 1, graded: 2, grade_a: 1, grade_e: 1, changed_products: 1, real_changes: 2, dropped_dyes: 1}
+        - {brand_key: KELLOGGS, brand_name: "KELLOGG'S", category: Other, products: 1, recent_labels: 1, graded: 0, grade_a: 0, grade_e: 0, changed_products: 0, real_changes: 0, dropped_dyes: 0}

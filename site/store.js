@@ -1,4 +1,4 @@
-// The person's answers and cart. They stay in this browser and are never sent anywhere.
+// The person's answers, cart and saved products. They stay in this browser and are never sent anywhere.
 const KEY = "ingredient-tracker";
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 let kept = read();
@@ -6,11 +6,14 @@ let kept = read();
 export const profile = () => kept.profile ?? null;
 export const needs = () => kept.profile?.needs ?? [];
 export const cart = () => kept.cart ?? [];
+/** Saved products: [{ code, seen }], where seen is what was known when the person last looked (see mine.js). */
+export const saved = () => kept.saved ?? [];
 export function save(change) {
   kept = { ...kept, ...change };
   try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* private window: keep it for this visit only */ }
   dispatchEvent(new Event("cart"));
 }
+export const setSaved = list => save({ saved: list });
 export function erase() {
   kept = {};
   try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ }

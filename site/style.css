@@ -35,7 +35,8 @@ p { max-width: 65ch; margin: 0; }
 header { background: var(--tag); border-bottom: 3px solid var(--ink); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding-block: 14px; }
 .mark { font-weight: 900; font-size: 1.25rem; letter-spacing: -.03em; text-decoration: none; }
-#search { flex: 1 1 260px; }
+#search { flex: 1 1 260px; display: flex; }
+#search button { border-left: 0; }
 input[type=search] {
   width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--ink);
   background: var(--paper); border: 2px solid var(--ink); border-radius: 0; appearance: none;
@@ -69,7 +70,8 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 40px; font-size:
 
 /* Lists */
 .filters { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding-block: 12px; border-block: 1px solid var(--line); }
-.filters label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.filters label { max-width: 100%; display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.filters label select { min-width: 0; }
 .filters input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
 select { font: inherit; min-height: 44px; max-width: 100%; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); }
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -87,7 +89,8 @@ button {
 }
 button:hover, button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .tabs { display: flex; }
-.tabs button + button { border-left: 0; }
+.tabs { padding: 2px 0 0 2px; }
+.tabs > * { margin: -2px 0 0 -2px; } /* borders overlap, also when the buttons wrap */
 
 /* One change on a product page */
 .change { border: 2px solid var(--ink); padding: 16px; }
@@ -115,6 +118,18 @@ ins { color: var(--added); background: var(--added-bg); text-decoration: underli
 .grade { display: inline-grid; place-items: center; width: 32px; height: 32px; font-weight: 900; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); flex: none; }
 .grade.big { width: 72px; height: 72px; font-size: 2.8rem; line-height: 1; }
 .gA { background: #11692f; color: #fff; } .gB { background: #4b7a12; color: #fff; } .gC { background: var(--tag); } .gD { background: #b3500b; color: #fff; } .gE { background: #b3141d; color: #fff; }
+
+/* Photos. The box is there without one, so rows line up. */
+.thumb { position: relative; width: 64px; height: 64px; background: #f3f3f3; flex: none; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; display: block; }
+.thumb .grade { position: absolute; left: 0; bottom: 0; width: 26px; height: 26px; font-size: .95rem; }
+.verdict .thumb { width: 112px; height: 112px; }
+.verdict .thumb .grade { width: 40px; height: 40px; font-size: 1.5rem; }
+.top { display: flex; flex-wrap: wrap; gap: 20px 32px; }
+.top > .stack { flex: 1 1 340px; }
+.photo { margin: 0; flex: 0 1 240px; }
+.photo img { display: block; width: 100%; height: 220px; object-fit: contain; object-position: left top; }
+.photo figcaption { font-size: .8rem; margin-top: 6px; }
 
 .panel { border: 2px solid var(--ink); padding: 16px; }
 main > .panel, main > .near { margin-top: 24px; }
@@ -203,6 +218,23 @@ input[type=number] { font: inherit; min-height: 44px; width: 100%; padding: 6px 
 .tip > * + * { margin-top: 6px; }
 .swapline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; }
 .swapline .meta { display: block; }
+
+/* Pages about label changes, brands and saved products */
+.button[aria-current] { background: var(--ink); color: var(--paper); }
+.gradebar { display: flex; height: 40px; border: 2px solid var(--ink); }
+.gradebar span { display: grid; place-items: center; font-weight: 900; min-width: 2px; flex-basis: 0; overflow: hidden; }
+.gradebar + p { margin-top: 6px; max-width: none; }
+.flag { background: var(--tag); padding: 1px 6px; margin-right: 8px; font-size: .85rem; }
+.rows p .flag { color: var(--ink); }
+
+/* Barcode scanner */
+.scanner { width: min(100% - 24px, 520px); border: 3px solid var(--ink); padding: 16px; }
+.scanner::backdrop { background: rgb(0 0 0 / .6); }
+.scanner > * + * { margin-top: 12px; }
+.scanner video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--ink); }
+.scanner video[hidden] { display: none; }
+.scanner input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.scanner label:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 @media (max-width: 720px) {
   .rows li.item, .controls { grid-column: 1 / -1; }

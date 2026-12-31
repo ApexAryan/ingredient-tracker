@@ -11,7 +11,7 @@ from .config import DATA
 from .warehouse import connect
 
 TABLES = ["dim_products", "fct_ingredient_changes", "fct_change_items", "mart_dye_removals", "mart_changes_by_year", "mart_health",
-          "mart_swaps"]
+          "mart_swaps", "mart_brand_categories", "mart_brands"]
 
 
 def as_text(column: str, kind: str) -> str:

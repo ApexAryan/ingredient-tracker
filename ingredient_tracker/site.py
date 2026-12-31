@@ -5,7 +5,8 @@ The site has no server, so the browser fetches what a page needs in small pieces
 summary.json            totals and settings, read by every page
 products.json           every changed product, newest change first, plus the ingredient names: only for the lists
 names.json              the most used ingredient names, for search
-dyes.json, organic.json the two ready-made lists
+dyes.json, organic.json the ready-made lists
+allergens.json          products whose newest label lists an allergen an older one did not
 changes/<n>.json        full before and after labels, PER_FILE products per file
 ingredients/<n>.json    which products added or removed each ingredient
 
@@ -19,8 +20,10 @@ from pathlib import Path
 
 import duckdb
 
+from .allergens import listed as allergens_in, new_allergens
 from .catalog import export_catalog
 from .config import DATA
+from .photos import load as load_photos
 
 OUT = Path("site/data")
 PER_FILE = 80
@@ -61,7 +64,7 @@ def write_parts(folder: Path, parts: dict) -> None:
             old.unlink()
 
 
-def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict] = ()) -> dict:
+def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict] = (), photos: dict[str, str] | None = None) -> dict:
     """smartlabel holds newer labels from brands' own pages, each compared with USDA's newest one."""
     q = lambda sql: db.sql(sql).fetchall()
 
@@ -96,7 +99,7 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
 
     categories = sorted({p[3] or "Other" for p in products})
     category_id = {c: i for i, c in enumerate(categories)}
-    rows, labels = [], defaultdict(dict)
+    rows, labels, allergens = [], defaultdict(dict), []
     uses = defaultdict(lambda: {"removed": [], "added": [], "organic": []})
     for i, (barcode, name, brand, category, verified) in enumerate(products):
         history = []
@@ -109,7 +112,15 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
                         entries.append([i, seen_on])
             history.append({"seen": seen_on, "rewrite": kind == "rewrite", "added": added, "removed": removed,
                             "organic": organic, "old": old, "new": new} | ({"url": url} if url else {}))
+            found = new_allergens(old, new, added) if is_real and kind == "change" else []
+            if found:
+                history[-1]["allergens"] = found
         latest = history[0]
+        alert = next((c for c in history if "allergens" in c), None)
+        still = [a for a in alert["allergens"] if a in allergens_in(latest["new"])[0]] if alert else []
+        if still:  # the newest label still lists it
+            alert["now"] = still
+            allergens.append([i, alert["seen"], still])
         page = newer.get(barcode)
         newest_label = page["date"] if page else verified
         side = lambda found: [[ingredient(x) for x in found[:IN_SUMMARY]], max(0, len(found) - IN_SUMMARY)]
@@ -150,19 +161,20 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
         "changed": sum(any(c[2] for c in changes[p[0]]) for p in products),
         "smartlabel": len(newer), "smartlabelChanged": sum(x["is_real"] for x in smartlabel),
         "latest": max(changes[p[0]][0][0] for p in products),
-        "dyes": len(dyes), "organic": len(organic),
+        "dyes": len(dyes), "organic": len(organic), "allergens": len(allergens),
     }
     used = lambda i: [len(uses[i][s]) if i in uses else 0 for s in ("removed", "added")]
     write(out / "products.json", {"ingredientFiles": INGREDIENT_FILES, "categories": categories, "ingredients": names, "products": rows})
     write(out / "names.json", sorted(([n, sum(used(i))] for i, n in enumerate(names) if sum(used(i)) >= SEARCHABLE_FROM), key=lambda x: -x[1]))
     example = next((d for d in dyes if products[d[0]][0] == EXAMPLE), dyes[0] if dyes else None)
     catalog = export_catalog(db, out, tidy, {b: i // PER_FILE for b, i in position.items()},
-                             {b: [x["date"], x["url"]] for b, x in newer.items()})
+                             {b: [x["date"], x["url"]] for b, x in newer.items()}, photos or {})
     write(out / "summary.json", summary | catalog | {
         "example": example and [products[example[0]][0], example[1]],
         "notable": [[n, *used(ids[n])] for n in NOTABLE if n in ids]})
     write(out / "dyes.json", dyes)
     write(out / "organic.json", organic)
+    write(out / "allergens.json", sorted(allergens, key=lambda a: str(a[1]), reverse=True))
     write_parts(out / "changes", labels)
     write_parts(out / "ingredients", use_files)
     return summary
@@ -171,6 +183,6 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
 if __name__ == "__main__":
     pages = DATA / "smartlabel" / "changes.json"  # optional: see smartlabel.py
     with duckdb.connect(str(DATA / "warehouse.duckdb"), read_only=True) as db:
-        print(export(db, smartlabel=json.loads(pages.read_text(encoding="utf-8")) if pages.exists() else []))
+        print(export(db, smartlabel=json.loads(pages.read_text(encoding="utf-8")) if pages.exists() else [], photos=load_photos()))
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"wrote {size / 1e6:.0f} MB to {OUT}")

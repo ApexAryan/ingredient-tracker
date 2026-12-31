@@ -8,6 +8,7 @@ rows/<n>.json                 name, brand, grade and size for lists, PER_ROWS pr
 items/<n>.json                everything a product page shows, PER_ITEMS products per file
 codes/<last 3 digits>.json    the number of each barcode
 basics.json                   plain foods the grocery cart can suggest
+brands.json, brands/<n>.json  brands with 20 or more products, see brands.py
 grades.txt                    one letter per product, for filtering a search by grade
 catalog.txt.gz                barcode and brand of every product, for the daily recall check
 """
@@ -22,6 +23,7 @@ from pathlib import Path
 import duckdb
 
 from .basics import basics
+from .brands import export_brands
 from .grades import COUNTED
 from .health import ADDITIVES, ADDITIVE_LIMIT
 
@@ -62,8 +64,8 @@ def write_all(folder: Path, files) -> int:
     return len(kept)
 
 
-def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: dict[str, int], pages: dict[str, list]) -> dict:
-    """change_file says which changes/<n>.json holds a product, and pages its newer SmartLabel date and link."""
+def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: dict[str, int], pages: dict[str, list], photos: dict[str, str]) -> dict:
+    """change_file says which changes/<n>.json holds a product, pages its newer SmartLabel date and link, and photos its photo."""
     products = db.sql(f"""
         select h.barcode, h.product_name, h.brand, p.brand_owner, h.category, p.package_weight, h.last_verified, p.latest_fdc_id,
             p.current_ingredients, h.grade, h.grade_status, h.kind, h.score, h.produce_share, h.additives, h.serving_size, h.serving_unit,
@@ -86,7 +88,7 @@ def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: 
             words[w[:3]][w].append(i)
         codes[barcode[-3:]][barcode] = i
         name, brand = tidy(name), tidy(brand)
-        rows.append([barcode, name, brand, grade, str(verified)[:4], int(barcode in change_file), weight])
+        rows.append([barcode, name, brand, grade, str(verified)[:4], int(barcode in change_file), weight, *([photos[barcode]] if barcode in photos else [])])
         item = {"code": barcode, "name": name, "brand": brand, "owner": owner if (owner or "").lower() != brand.lower() else None,
                 "category": category_id[category or "Other"], "weight": weight, "verified": verified, "fdc": fdc, "label": ingredients,
                 "grade": grade, "status": None if status == "ok" else status, "kind": None if kind == "food" else kind, "score": short(score),
@@ -95,7 +97,7 @@ def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: 
                 "serving": [short(serving), serving_unit, household] if serving else None,
                 "package": [short(package), package_unit] if package else None,
                 "prepared": 1 if prepared else None,
-                "swaps": swaps.get(barcode), "changes": change_file.get(barcode), "page": pages.get(barcode)}
+                "swaps": swaps.get(barcode), "changes": change_file.get(barcode), "page": pages.get(barcode), "photo": photos.get(barcode)}
         items.append({k: v for k, v in item.items() if v not in (None, [], "")})
 
     chunks = lambda all, size: ((i // size, all[i:i + size]) for i in range(0, len(all), size))
@@ -103,6 +105,7 @@ def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: 
     files += write_all(out / "codes", codes.items())
     files += write_all(out / "rows", chunks(rows, PER_ROWS))
     files += write_all(out / "items", chunks(items, PER_ITEMS))
+    brands = export_brands(db, out, tidy, number, category_id)
     (out / "basics.json").write_text(json.dumps(basics(db), separators=(",", ":")), encoding="utf-8")
     (out / "grades.txt").write_text("".join(p[9] or "-" for p in products), encoding="ascii")
     lines = "\n".join(f"{p[0]}\t{' '.join((p[2] or p[3] or '').split())}" for p in products)
@@ -110,4 +113,4 @@ def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: 
     return {"perRows": PER_ROWS, "perItems": PER_ITEMS, "recent": sum(p[6] >= RECENT for p in products), "skip": SKIP,
             "categories": categories, "points": COUNTED, "facts": NUTRITION, "additiveLimit": ADDITIVE_LIMIT,
             "additives": [{"name": a, "cost": cost, "pattern": p.pattern} for a, (cost, p) in ADDITIVES.items()],
-            "graded": sum(p[9] is not None for p in products), "swapped": len(swaps), "files": files}
+            "photos": len(photos.keys() & number.keys()), "graded": sum(p[9] is not None for p in products), "swapped": len(swaps), "brands": brands, "files": files}

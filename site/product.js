@@ -3,6 +3,7 @@ import { checked, settings, swaps } from "./catalog.js";
 import { needLabel, STATUS, usdaFood } from "./diet.js";
 import { badge, h, many } from "./dom.js";
 import { compare, explain, facts, highlight, matchWord, summary, unit } from "./health.js";
+import { thumb } from "./photos.js";
 import { recallPanel, recallStatus } from "./recalls.js";
 import { needs, put } from "./store.js";
 
@@ -79,7 +80,7 @@ export async function swapPanel(product) {
   const wins = (k, x, y) => (LOW_IS_GOOD.includes(k) && y < x) || (HIGH_IS_GOOD.includes(k) && y > x);
   const link = p => h("a", { href: `#/product/${p.code}` }, p.name);
   return h("section", { class: "panel" }, h("h2", {}, "Healthier swap"),
-    h("div", { class: "verdict" }, badge(best.product.grade, "big"), h("div", {}, h("p", { class: "name" }, link(best.product)),
+    h("div", { class: "verdict" }, thumb(best.product), h("div", {}, h("p", { class: "name" }, link(best.product)),
       h("p", { class: "meta" }, `${best.product.brand} · ${matchWord(best.closeness)}, ${best.closeness} of 100`), addButton({ code: best.product.code }))),
     dietLine(best.diet),
     better.length > 0 && h("p", {}, h("b", {}, "Better: "), `${better.join(", ")}.`),
@@ -92,7 +93,7 @@ export async function swapPanel(product) {
       h("tr", {}, h("th", { scope: "row" }, name), h("td", {}, `${v} of 100`))))),
       h("p", { class: "meta" }, "The swap is the better-graded product in the same category whose name shares the most words. This score shows how good the match is.")),
     others.length > 0 && h("details", {}, h("summary", {}, `${many(others.length, "other swap")}`), h("ul", { class: "rows" }, others.map(o =>
-      h("li", { class: "with-grade" }, badge(o.product.grade), h("div", {}, link(o.product), h("span", { class: "meta" }, `${o.product.brand} · ${matchWord(o.closeness)}, ${o.closeness} of 100`), dietLine(o.diet)), addButton({ code: o.product.code }, "Add"))))),
+      h("li", { class: "with-grade" }, thumb(o.product), h("div", {}, link(o.product), h("span", { class: "meta" }, `${o.product.brand} · ${matchWord(o.closeness)}, ${o.closeness} of 100`), dietLine(o.diet)), addButton({ code: o.product.code }, "Add"))))),
     hidden, h("p", { class: "meta" }, "We can’t tell whether a product is still sold or near you."));
 }
 

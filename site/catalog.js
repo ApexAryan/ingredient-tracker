@@ -22,8 +22,8 @@ export async function item(number) {
   return { ...found, number };
 }
 export async function row(number) {
-  const s = await settings(), [code, name, brand, grade, year, changed, weight] = (await get(`rows/${Math.floor(number / s.perRows)}`))[number % s.perRows];
-  return { number, code, name, brand, grade, year, changed, weight };
+  const s = await settings(), [code, name, brand, grade, year, changed, weight, photo] = (await get(`rows/${Math.floor(number / s.perRows)}`))[number % s.perRows];
+  return { number, code, name, brand, grade, year, changed, weight, photo };
 }
 
 /** Product numbers for a search, best first. */
