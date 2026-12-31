@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { usdaFood } from "../site/diet.js";
-import { brandKey, daysOld, lateText, pick, recallsFor, related } from "../site/recalls.js";
+import { brandKey, daysOld, lateText, pick, recallsFor, recallStatus, related } from "../site/recalls.js";
 
 const status = { recalls: [{ id: "a", open: true }, { id: "b", open: false }, { id: "c", open: true }], products: { 111: [0, 1] }, brands: { AMYS: [2] } };
 const ids = found => Object.fromEntries(Object.entries(found).map(([k, list]) => [k, list.map(r => r.id).join()]));
@@ -39,4 +39,17 @@ test("the recalls page filters", () => {
 test("foods whose recalls USDA handles", () => {
   for (const yes of ["Chicken nuggets", "Liquid eggs", "PORK, SALT"]) assert.equal(usdaFood(yes), true, yes);
   for (const no of ["Plant-based chicken", "Eggplant dip", "Tomato soup"]) assert.equal(usdaFood(no), false, no);
+});
+
+test("a recall server that never answers doesn't hold up the page", async t => {
+  const asked = [], real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort()); // the time is up at once
+  globalThis.fetch = (url, { signal } = {}) => {
+    asked.push(url);
+    if (!url.startsWith("https:")) return Promise.resolve({ ok: true, json: async () => ({ checked: "bundled" }) });
+    return new Promise((_, stop) => signal?.aborted ? stop(signal.reason) : undefined);
+  };
+  assert.deepEqual(await recallStatus(), { checked: "bundled" });
+  assert.equal(asked.length, 2);
 });

@@ -12,11 +12,12 @@ const date = time => new Date(time).toLocaleDateString("en-US", { year: "numeric
 const SHORT = { 1: "High risk", 2: "Medium risk", 3: "Low risk" };
 
 const loading = new Map();
-/** Today's result, or the one published with the site when that can't be reached. */
+const wait = name => name === "status.json" ? 5000 : 15000; // milliseconds. Every product page waits for status.json; the others are bigger.
+/** Today's result, or the one published with the site when that can't be reached in time. */
 function load(name) {
   if (!loading.has(name)) {
-    const read = from => fetch(from + name).then(r => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json(); });
-    loading.set(name, read(DAILY).catch(() => read(BUNDLED)).catch(e => { loading.delete(name); throw e; }));
+    const read = (from, options) => fetch(from + name, options).then(r => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json(); });
+    loading.set(name, read(DAILY, { signal: AbortSignal.timeout(wait(name)) }).catch(() => read(BUNDLED)).catch(e => { loading.delete(name); throw e; }));
   }
   return loading.get(name);
 }
