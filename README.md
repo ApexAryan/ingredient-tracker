@@ -8,8 +8,9 @@ USDA keeps for the same barcode.
 ![The home page, showing a snack that replaced Red 40 and Blue 1 with fruit and vegetable colors](docs/home.jpg)
 
 - **442,131** US products compared, with **54,164** ingredient changes found on 39,727 of them
-- **812** products that listed a numbered dye such as Red 40 before and don't now
-- **81.5%** precision and **97.4%** recall on 200 held-out changes, labeled by AI
+- **6,414** newer labels added from brands' SmartLabel pages, **3,009** of them with a change
+- **964** products that listed a numbered dye such as Red 40 before and don't now (812 from USDA data alone)
+- **81.5%** precision and **97.4%** recall on 200 held-out USDA changes, labeled by AI
   ([how it was measured](#measuring-accuracy))
 
 ```mermaid
@@ -19,6 +20,7 @@ flowchart LR
   Parquet --> DuckDB[dbt on DuckDB]
   Parquet --> Snowflake[dbt on Snowflake<br>optional copy]
   DuckDB --> Site[Static website]
+  SmartLabel[Brands' SmartLabel pages] --> Site
   Airflow[Airflow<br>checks weekly for a new release] -.-> Spark
   Airflow -.-> DuckDB
 ```
@@ -136,10 +138,33 @@ make site        # write the site's data files from the dbt tables
 make site-open   # http://localhost:8770, on this computer only
 ```
 
-`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 70 MB
+`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 76 MB
 to `site/data/`, split into small files that the browser loads only when needed. That folder is not in
 git, because it can always be rebuilt. Run `make site` again after new data is loaded, then
 `make site-publish` to update the live site on GitHub Pages.
+
+## Newer labels from SmartLabel
+
+USDA has a 2024 or later record for only about 4% of these products. Many brands also publish their
+current labels on [SmartLabel](https://smartlabel.org/) pages, so those are used where USDA's record
+is older than 2024. That raises the share to about 5.5%.
+
+```bash
+make smartlabel   # reads the pages, then compares each with USDA's newest label
+make site
+```
+
+- **Permission:** SmartLabel's terms only allow this with written permission, which this project has.
+  Get your own before running it.
+- **Polite:** it obeys `robots.txt`, waits a second between requests to a site, and leaves a site alone if it
+  refuses. A full run reads about 13,000 pages. It can be stopped and started again.
+- **Nine sites** are read, including PepsiCo, Hershey, Mondelez and several store brands. Others block
+  automated visits or need a browser. Hormel is left out because some of its pages show today's date
+  instead of the label's.
+- **Kept apart:** these labels are marked on the site and link to the brand's page. They are not in the
+  dbt tables, Snowflake or Airflow, and every USDA number above leaves them out.
+- **Accuracy:** the scores above don't cover them. When an AI read 50 random flagged changes, 46 looked
+  real. That is a quick check, not a measured score.
 
 ## Snowflake (optional)
 
@@ -159,7 +184,7 @@ the five tables with the local copy. The few places where the two databases need
 
 - Each USDA release is cumulative. The October 2026 file contains every April 2026 record,
   unchanged, so history comes from inside the file, not from comparing files.
-- Most records are old. Only about 4% of products have a record from 2024 or later, so
+- Most USDA records are old. Only about 4% of products have one from 2024 or later, so
   always show `last_verified`.
 - `record_date` is when USDA published a record, not when the recipe changed. Companies supply the
   labels, so `last_verified` means "newest record", not that USDA inspected the product.
@@ -172,4 +197,5 @@ This is not allergy advice. Always check the package.
 
 Built with help from Claude Code, an AI coding assistant.
 
-Source: [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/)
+Sources: [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/) and brands'
+[SmartLabel](https://smartlabel.org/) pages, used with permission

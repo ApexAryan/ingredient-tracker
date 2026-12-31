@@ -10,6 +10,7 @@ ingredients/<n>.json    which products added or removed each ingredient
 import json
 import re
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -20,6 +21,11 @@ OUT = Path("site/data")
 PER_FILE = 80
 INGREDIENT_FILES = 64
 IN_SUMMARY = 3  # ingredients shown per side in a list row
+
+# The same rules as dbt/macros/has_dye.sql, for SmartLabel labels, which do not go through dbt.
+DYE = re.compile(r"\b(RED|YELLOW|BLUE|GREEN)\s*(LAKE)?\s*(NO\.?|NUMBER|#)?\s*(40|[1-6])\b")
+MAYBE_DYE = re.compile(r"FD ?& ?C|ALLURA|TARTRAZINE|SUNSET YELLOW|BRILLIANT BLUE|ERYTHROSINE|\b(RED|YELLOW|BLUE|GREEN)\s*(LAKE)?\s*(NO?\.?|#)?\s*[0-9]")
+UNNAMED_COLOR = re.compile(r"ARTIFICIAL COLOR|COLORS? ADDED|ADDED COLOR")
 
 
 def tidy(name: str) -> str:
@@ -46,7 +52,8 @@ def write_parts(folder: Path, parts: dict) -> None:
             old.unlink()
 
 
-def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
+def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict] = ()) -> dict:
+    """smartlabel holds newer labels from brands' own pages, each compared with USDA's newest one."""
     q = lambda sql: db.sql(sql).fetchall()
 
     # Losing "organic" is shown too, even when nothing else on the label changed.
@@ -56,7 +63,12 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
         from stg_ingredient_changes
         where is_real or len(lost_organic) > 0
         order by barcode, version desc"""):
-        changes[barcode].append(change)
+        changes[barcode].append([*change, None])
+    newer = {x["barcode"]: x for x in smartlabel}
+    for x in smartlabel:
+        if x["is_real"] or x["lost_organic"]:
+            changes[x["barcode"]].insert(0, [date.fromisoformat(x["date"]), x["kind"], x["is_real"], x["added"], x["removed"],
+                                             x["lost_organic"], x["old"], x["new"], x["url"]])
 
     products = q("""
         select barcode, product_name, brand, brand_owner, category, package_weight, last_verified, latest_fdc_id
@@ -80,7 +92,7 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
     uses = defaultdict(lambda: {"removed": [], "added": [], "organic": []})
     for i, (barcode, name, brand, owner, category, weight, verified, fdc_id) in enumerate(products):
         history = []
-        for seen_on, kind, is_real, added, removed, organic, old, new in changes[barcode]:
+        for seen_on, kind, is_real, added, removed, organic, old, new, url in changes[barcode]:
             added, removed = (added, removed) if is_real else ([], [])
             for side, found in (("removed", removed), ("added", added), ("organic", organic)):
                 for x in dict.fromkeys(found):
@@ -88,12 +100,15 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
                     if not entries or entries[-1][0] != i:  # once per product, at its latest change
                         entries.append([i, seen_on])
             history.append({"seen": seen_on, "rewrite": kind == "rewrite", "added": added, "removed": removed,
-                            "organic": organic, "old": old, "new": new})
+                            "organic": organic, "old": old, "new": new} | ({"url": url} if url else {}))
         latest = history[0]
+        page = newer.get(barcode)
+        newest_label = page["date"] if page else verified
         side = lambda found: [[ingredient(x) for x in found[:IN_SUMMARY]], max(0, len(found) - IN_SUMMARY)]
-        rows.append([barcode, tidy(name), tidy(brand), category_id[category or "Other"], latest["seen"], verified,
-                     side(latest["removed"]), side(latest["added"]), len(history)])
-        labels[i // PER_FILE][barcode] = {"owner": owner, "weight": weight, "fdc": fdc_id, "changes": history}
+        rows.append([barcode, tidy(name), tidy(brand), category_id[category or "Other"], latest["seen"], newest_label,
+                     side(latest["removed"]), side(latest["added"]), len(history), int("url" in latest)])
+        labels[i // PER_FILE][barcode] = {"owner": owner, "weight": weight, "fdc": fdc_id, "usda": verified,
+                                         "page": [page["date"], page["url"]] if page else None, "changes": history}
 
     dyes_removed = defaultdict(list)
     for barcode, seen_on, name in q("""
@@ -102,18 +117,31 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
         dyes_removed[barcode, seen_on].append(ingredient(name))
     dyes = [[position[b], seen, unnamed, dyes_removed[b, seen]] for b, seen, unnamed in q("""
         select barcode, dye_free_label_seen, unnamed_color_remains from mart_dye_removals
-        order by dye_free_label_seen desc, barcode""")]
+        order by dye_free_label_seen desc, barcode""")
+        if not (b in newer and MAYBE_DYE.search(newer[b]["new"].upper()))]
+    listed = {products[d[0]][0] for d in dyes}
+    for b, x in newer.items():
+        old, new = x["old"].upper(), x["new"].upper()
+        if x["is_real"] and b not in listed and DYE.search(old) and not (DYE.search(new) or MAYBE_DYE.search(new)):
+            dyes.append([position[b], x["date"], bool(UNNAMED_COLOR.search(new)),
+                         [ingredient(r) for r in sorted(x["removed"]) if DYE.search(r)]])
+    dyes.sort(key=lambda d: str(d[1]), reverse=True)
     organic = [[position[b], seen, [ingredient(x) for x in found]] for b, seen, found in q("""
         select barcode, max(seen_on), list(distinct ingredient order by ingredient) from fct_change_items
-        where direction = 'lost_organic' group by barcode order by 2 desc, 1""")]
+        where direction = 'lost_organic' group by barcode order by 2 desc, 1""")
+        if not newer.get(b, {}).get("lost_organic")]
+    organic += [[position[b], x["date"], [ingredient(n) for n in sorted(set(x["lost_organic"]))]]
+                for b, x in newer.items() if x["lost_organic"]]
+    organic.sort(key=lambda o: str(o[1]), reverse=True)
 
     use_files = defaultdict(dict)
     for i, found in uses.items():
-        use_files[i % INGREDIENT_FILES][i] = {s: sorted(e, key=lambda x: x[1], reverse=True) for s, e in found.items()}
+        use_files[i % INGREDIENT_FILES][i] = {s: sorted(e, key=lambda x: str(x[1]), reverse=True) for s, e in found.items()}
     summary = {
         "tracked": q("select count(*) from dim_products")[0][0],
         "changes": q("select count(*) from fct_ingredient_changes")[0][0],
-        "changed": q("select count(*) from dim_products where real_changes > 0")[0][0],
+        "changed": sum(any(c[2] for c in changes[p[0]]) for p in products),
+        "smartlabel": len(newer), "smartlabelChanged": sum(x["is_real"] for x in smartlabel),
         "latest": max(changes[p[0]][0][0] for p in products),
         "dyes": len(dyes), "organic": len(organic),
     }
@@ -129,7 +157,8 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT) -> dict:
 
 
 if __name__ == "__main__":
+    pages = DATA / "smartlabel" / "changes.json"  # optional: see smartlabel.py
     with duckdb.connect(str(DATA / "warehouse.duckdb"), read_only=True) as db:
-        print(export(db))
+        print(export(db, smartlabel=json.loads(pages.read_text(encoding="utf-8")) if pages.exists() else []))
     size = sum(f.stat().st_size for f in OUT.rglob("*.json"))
     print(f"wrote {size / 1e6:.0f} MB to {OUT}")

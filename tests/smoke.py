@@ -69,9 +69,15 @@ def main() -> None:
         }
         site = export(db, Path(tmp) / "site")
         got["on the site"] = [site["changed"], site["dyes"], site["organic"]]
+        # A newer SmartLabel label that brings a dye back takes the product off the dye-free list.
+        candy = db.sql("select barcode, current_ingredients from dim_products where product_name = 'Candy'").fetchall()[0]
+        page = {"barcode": candy[0], "date": "2026-12-01", "url": "https://example.com", "kind": "change", "is_real": True, "added": ["RED 40"],
+                "removed": [], "lost_organic": [], "old": candy[1], "new": candy[1] + ", RED 40"}
+        site = export(db, Path(tmp) / "site2", [page])
+        got["with SmartLabel"] = [site["changed"], site["dyes"], site["smartlabel"], site["latest"].isoformat()]
         db.close()
     want = {"products": 5, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
-            "on the site": [2, 1, 1]}
+            "on the site": [2, 1, 1], "with SmartLabel": [2, 0, 1, "2026-12-01"]}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")
     print("smoke test passed")
