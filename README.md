@@ -159,7 +159,8 @@ barcodes. Both are compared with every product.
 
 - **Every day, on GitHub:** `.github/workflows/recalls.yml` reads the weekly reports from openFDA, which is meant for programs.
 - **On your computer:** `make recalls recalls-publish` also reads the early alerts. They are on FDA's website, which turns
-  GitHub's servers away, and that is respected.
+  GitHub's servers away, and that is respected. `./daily_recalls.sh install` does this every day on a Mac
+  while it is awake, and `./daily_recalls.sh remove` stops it.
 
 The result is saved on the `recalls` branch, where the site reads it. Warnings show on the product, in search, in the cart and on saved products, and a recalled product
 is never offered as a swap.
