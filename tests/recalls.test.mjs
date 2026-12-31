@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { usdaFood } from "../site/diet.js";
-import { brandKey, daysOld, pick, recallsFor, related } from "../site/recalls.js";
+import { brandKey, daysOld, lateText, pick, recallsFor, related } from "../site/recalls.js";
 
 const status = { recalls: [{ id: "a", open: true }, { id: "b", open: false }, { id: "c", open: true }], products: { 111: [0, 1] }, brands: { AMYS: [2] } };
 const ids = found => Object.fromEntries(Object.entries(found).map(([k, list]) => [k, list.map(r => r.id).join()]));
@@ -23,6 +23,12 @@ test("brands are written as in Python", () => {
 test("the check's age is counted in whole days", () => {
   assert.equal(daysOld("2026-12-27T08:00+00:00", Date.parse("2026-12-30T07:59Z")), 2);
   assert.equal(daysOld("2026-12-27T08:00+00:00", Date.parse("2026-12-31T08:00Z")), 4);
+});
+test("an old source is named", () => {
+  const now = Date.parse("2026-12-31T12:00Z"), say = (checked, alerts) => lateText({ checked, alerts }, now);
+  assert.equal(say("2026-12-31T08:00Z", "2026-12-28T08:00Z"), null);
+  assert.match(say("2026-12-31T08:00Z", "2026-12-20T08:00Z"), /early alerts were last read 11 days ago/);
+  assert.match(say("2026-12-20T08:00Z", "2026-12-20T08:00Z"), /^Recalls were last checked 11 days ago/);
 });
 test("the recalls page filters", () => {
   const rows = [["2026-12-16", "Amy’s", "Tofu Wrap", "Milk", null, 1, "u", []], ["2025-01-01", "Lay's", "Chips", "Undeclared milk", 1, 0, "u", ["28400"]]];

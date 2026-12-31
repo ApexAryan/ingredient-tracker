@@ -1,5 +1,6 @@
-# Checks FDA for food recalls every day and puts the result on the "recalls" branch, where the site reads it.
-# The branch holds one commit that is replaced each time. If a step fails, the last good result stays.
+# Checks FDA's recall reports every day and puts the result on the "recalls" branch, where the site reads it.
+# FDA's early alerts are on its website, which turns GitHub's servers away. They come from the last full check instead,
+# run on a person's computer with "make recalls recalls-publish". If a step fails, the last good result stays.
 name: recalls
 
 on:
@@ -16,33 +17,23 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 75 # FDA asks for 30 seconds between pages, and at most 100 are read
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Get the last result, so no page is read twice
+      - name: Get the last result
         run: |
           mkdir last
           if git fetch -q --depth 1 origin recalls; then
-            git show FETCH_HEAD:recalls.json > last/recalls.json
+            git show FETCH_HEAD:alerts.json > last/alerts.json
           else
-            curl -fsS --compressed -o last/recalls.json https://apexaryan.github.io/ingredient-tracker/data/recalls/recalls.json
+            curl -fsS --compressed -o last/alerts.json https://apexaryan.github.io/ingredient-tracker/data/recalls/alerts.json
           fi
       - name: Check for recalls
-        run: python3 -m ingredient_tracker.recalls result last
-      # USDA handles meat, poultry and egg recalls, but refused a program run from a home computer. Runs started by hand ask
-      # once more from here and print the answer. A refusal is respected, not worked around.
-      - name: Ask whether USDA allows it
-        if: github.event_name == 'workflow_dispatch'
-        continue-on-error: true
-        run: curl -sS -o /dev/null -w "USDA answered %{http_code}\n" -A "ingredient-tracker/1.0" https://www.fsis.usda.gov/fsis/api/recall/v/1
+        run: python3 -m ingredient_tracker.recalls result last reports
       - name: Save the result
         env:
           TOKEN: ${{ github.token }}
         run: |
-          cd result
-          git init -q -b recalls
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add status.json recalls.json
-          git commit -q -m "Recalls checked $(date -u +%F)"
-          git push -q --force "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" recalls
+          ./publish_recalls.sh result "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"

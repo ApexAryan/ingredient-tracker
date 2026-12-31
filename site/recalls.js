@@ -1,5 +1,6 @@
 // FDA recalls: the daily result, warnings for a product, and the Recalls page.
-// A GitHub job writes the result to the "recalls" branch each day (.github/workflows/recalls.yml).
+// A GitHub job writes the result to the "recalls" branch each day (.github/workflows/recalls.yml). checked is when FDA's weekly
+// reports were read, and alerts when its early alerts were, which GitHub can't do.
 import { h, many, n } from "./dom.js";
 import { day, words } from "./text.js";
 
@@ -34,7 +35,14 @@ export function recallsFor(status, product) {
 }
 export const daysOld = (checked, now = Date.now()) => Math.floor((now - Date.parse(checked)) / 86400000);
 
-const lateNote = status => daysOld(status.checked) > LATE && h("p", { class: "warn" }, `Recalls were last checked ${many(daysOld(status.checked), "day")} ago, so newer ones may be missing. `, h("a", { href: FDA }, "See FDA’s list"));
+/** What to say when a source hasn't been read for a while, or null. */
+export function lateText(status, now) {
+  const reports = daysOld(status.checked, now), alerts = daysOld(status.alerts, now);
+  if (reports > LATE) return `Recalls were last checked ${many(reports, "day")} ago, so newer ones may be missing. `;
+  return alerts > LATE ? `FDA’s early alerts were last read ${many(alerts, "day")} ago. A newer recall may be missing here until it is in FDA’s weekly report, which can take a month. ` : null;
+}
+const lateNote = status => lateText(status) && h("p", { class: "warn" }, lateText(status), h("a", { href: FDA }, "See FDA’s list"));
+const dates = status => date(status.checked) === date(status.alerts) ? `Last checked ${date(status.checked)}.` : `FDA’s weekly reports last checked ${date(status.checked)}, its early alerts ${date(status.alerts)}.`;
 const source = r => h("a", { href: r.url }, "Read the FDA notice");
 const sentence = text => /[.!?…]$/.test(text) ? text : `${text}.`;
 
@@ -59,7 +67,7 @@ export const related = (product, recall) => {
 export function recallPanel(status, product, meat) {
   const usda = meat && h("p", { class: "meta" }, "USDA, not FDA, handles most meat, poultry and egg recalls. They aren’t checked here. ", h("a", { href: USDA }, "See USDA’s list"));
   if (!status) return h("section", { class: "stack near" }, h("p", { class: "warn" }, "Recalls didn’t load, so this product wasn’t checked. ", h("a", { href: FDA }, "See FDA’s list")), usda);
-  const { open, past, brand } = recallsFor(status, product), checked = date(status.checked);
+  const { open, past, brand } = recallsFor(status, product);
   return h("section", { class: "stack near" }, lateNote(status),
     open.map(r => h("div", { class: "alert" }, h("h2", {}, "Recalled"),
       h("p", {}, "An open FDA recall lists this barcode. Usually only some packages are affected, so check the lot code or date on yours. If it matches, or you can’t tell, don’t eat it."), details(r), h("p", {}, source(r)))),
@@ -68,7 +76,7 @@ export function recallPanel(status, product, meat) {
       h("ul", {}, [...brand].sort((a, b) => related(product, b) - related(product, a)).slice(0, 5).map(r => h("li", {}, `${sentence(r.product)} ${sentence(r.reason)} ${day(r.date)}. `, source(r)))),
       brand.length > 5 && h("p", {}, h("a", { href: `#/recalls/${encodeURIComponent(product.brand)}` }, `See all ${brand.length}`))),
     past.length > 0 && h("details", {}, h("summary", {}, many(past.length, "past recall")), past.map(r => [details(r), h("p", {}, source(r))])),
-    h("p", { class: "meta" }, open.length ? "" : "No open FDA recall lists this barcode. That doesn’t prove it is safe: many notices give no barcode. ", `Last checked ${checked}.`), usda);
+    h("p", { class: "meta" }, open.length ? "" : "No open FDA recall lists this barcode. That doesn’t prove it is safe: many notices give no barcode. ", dates(status)), usda);
 }
 
 /** Rows of the full list that fit the filters. row: [date, brand, product, reason, level, open, url, barcodes] */
@@ -100,7 +108,7 @@ export async function recallsPage(query = "") {
   for (const x of [level, open, ours]) x.addEventListener("change", apply);
   apply();
   return ["Recalls", h("h1", {}, "Food recalls"),
-    h("p", {}, `Every food recall FDA has posted since ${day(status?.since ?? "2024-01-01")}, checked daily. ${status ? `${n(Object.keys(status.products).length)} products on this site are named in one by barcode. ` : ""}Last checked ${date(full.checked)}.`),
+    h("p", {}, `Every food recall FDA has posted since ${day(status?.since ?? "2024-01-01")}. ${status ? `${n(Object.keys(status.products).length)} products on this site are named in one by barcode. ` : ""}${dates(full)}`),
     lateNote(full),
     h("p", { class: "warn" }, "Most meat, poultry and egg recalls are missing here. USDA handles those and doesn’t let programs read its list. ", h("a", { href: USDA }, "See USDA’s recalls")),
     box, h("div", { class: "filters" }, level, h("label", {}, open, "Open recalls only"), h("label", {}, ours, "Products on this site"), count), ul, more];

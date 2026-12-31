@@ -117,3 +117,22 @@ def test_a_failed_download_keeps_the_last_result(monkeypatch, tmp_path):
     with pytest.raises(Exception):
         r.main(tmp_path)
     assert (tmp_path / "status.json").read_text() == "last good result"
+
+
+def test_reports_only_never_asks_fdas_website(monkeypatch, tmp_path):
+    """GitHub is refused there, so the alerts and their barcodes come from the last result."""
+    asked = []
+    alert = {"path": "/safety/x/kale", "field_change_date_2": "12/20/2026", "field_brand_name": "Brad's", "field_company_name": "Brad's",
+             "field_product_description": "Kale", "field_regulated_product_field": "Food & Beverages", "field_recall_reason_description": "Thallium"}
+    last = {"checked": "2026-12-21T00:00+00:00", "pages": {"kale": ["813104021679"]}, "alerts": [alert] * 300}
+    (tmp_path / "alerts.json").write_text(json.dumps(last))
+    (tmp_path / "catalog").write_bytes(r.gzip.compress(b"813104021679\tBrad's"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(r, "CATALOG", (tmp_path / "catalog").as_uri())
+    monkeypatch.setattr(r, "fetch", lambda url: asked.append(url))
+    monkeypatch.setattr(r, "reports", lambda today: [{}] * 3000)
+    monkeypatch.setattr(r, "from_report", lambda _: {"id": "r", "date": "2024-02-01", "reported": "2024-02-08", "company": "Other", "product": "", "reason": "", "level": 1, "open": False, "lots": "", "url": ""})
+    r.main(tmp_path / "out", tmp_path, only_reports=True)
+    status, alerts = (json.loads((tmp_path / "out" / f).read_text()) for f in ("status.json", "alerts.json"))
+    assert asked == [] and alerts == last and status["alerts"] == last["checked"] < status["checked"]
+    assert [status["recalls"][i]["reason"] for i in status["products"]["813104021679"]] == ["Thallium"]

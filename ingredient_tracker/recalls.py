@@ -1,17 +1,22 @@
-"""Daily recall check: python -m ingredient_tracker.recalls <output folder> [<folder with the last result>]
+"""Recall check: python -m ingredient_tracker.recalls <output folder> [<folder with the last result> [reports]]
 
-Reads FDA's food recalls and finds the products they name. Needs only Python, so GitHub can run it every day.
+Reads FDA's food recalls and finds the products they name. Needs only Python.
 
 FDA publishes recalls twice. An alert comes out within days, usually without a barcode. The weekly report often
 comes a month or more later, but has lot codes, a risk level and often barcodes. Both are read.
+
+FDA's website, which has the alerts, turns GitHub's servers away as possible abuse. That is respected: with "reports", only
+the weekly reports are read, from openFDA, which is meant for programs, and the alerts are the ones in the last result.
+GitHub does that every day. The full check runs on a person's own computer.
 
 A product counts as recalled only when its barcode is in the notice. Matching by name was right too seldom
 (labels/recalls/README.md), so for the rest the site shows open alerts from the same brand.
 
 Meat, poultry and egg products are recalled by USDA, whose site refuses programs, so those are not covered.
 
-status.json   products and brands with a recall, the details of those recalls, and when this last ran
+status.json   products and brands with a recall, the details of those recalls, and when each source was last read
 recalls.json  every recall since SINCE, for the Recalls page
+alerts.json   the alerts and the barcodes on their pages, for the next run
 """
 import gzip
 import html
@@ -165,6 +170,10 @@ def from_alert(a: dict) -> dict:
             "reason": clean(a["field_recall_reason_description"]), "level": None, "open": True, "url": FDA + path}
 
 
+FIELDS = ("path", "field_change_date_2", "field_brand_name", "field_product_description", "field_regulated_product_field",
+          "field_recall_reason_description", "field_company_name")
+
+
 def is_food(alert: dict) -> bool:
     kinds = clean(alert["field_regulated_product_field"])
     return "Food & Beverages" in kinds and "Animal" not in kinds
@@ -186,7 +195,7 @@ def read_pages(alerts: list[dict], seen: dict[str, list[str]]) -> dict[str, list
             out[a["id"]] = sorted(barcodes(announcement(fetch(a["url"]))))
         except urllib.error.HTTPError as e:
             print(f"could not read {a['url']}: {e.code}", flush=True)
-            if e.code in (401, 403, 429):
+            if e.code in (401, 403, 429) or "abuse-detection" in str(e.filename):
                 break  # asked to stop
         except OSError as e:
             print(f"could not read {a['url']}: {e}", flush=True)
@@ -269,7 +278,7 @@ def build(raw_reports: list[dict], raw_alerts: list[dict], catalog: Catalog, see
     return status, full
 
 
-def main(out: Path, last: Path | None = None) -> None:
+def main(out: Path, last: Path | None = None, only_reports: bool = False) -> None:
     today = datetime.now(timezone.utc).date()
     local = Path("site/data/catalog.txt.gz")
     if local.exists():
@@ -278,24 +287,31 @@ def main(out: Path, last: Path | None = None) -> None:
         with urllib.request.urlopen(urllib.request.Request(CATALOG, headers={"User-Agent": AGENT}), timeout=90) as r:
             packed = r.read()
     catalog = Catalog(gzip.decompress(packed).decode("utf-8").splitlines())
-    before = last and last / "recalls.json"
-    seen = json.loads(before.read_text(encoding="utf-8"))["pages"] if before and before.exists() else {}
+    before = last and last / "alerts.json"
+    kept = json.loads(before.read_text(encoding="utf-8")) if before and before.exists() else {"pages": {}}
     # Any failure here stops the run, so the last good result stays in place and its date shows its age.
-    older = json.loads(fetch(ALERTS))
-    time.sleep(PAUSE)
-    alerts = {a["path"].removeprefix(FDA): a for a in [*older, *table_alerts(fetch(TABLE))]}
+    if only_reports:
+        alerts, read = kept["alerts"], lambda _, seen: seen
+    else:
+        older = json.loads(fetch(ALERTS))
+        time.sleep(PAUSE)
+        newest = {a["path"].removeprefix(FDA): a for a in [*older, *table_alerts(fetch(TABLE))]}
+        alerts, read = [{k: a[k] for k in FIELDS} for a in newest.values() if is_food(a)], read_pages
+        kept["checked"] = datetime.now(timezone.utc).isoformat(timespec="minutes")
     found = reports(today)
-    if len(alerts) < 500 or len(found) < 3000:
+    if len(alerts) < 300 or len(found) < 3000:
         raise ValueError(f"only {len(alerts)} alerts and {len(found)} reports, so something is missing")
-    status, full = build(found, list(alerts.values()), catalog, seen, today)
+    status, full = build(found, alerts, catalog, kept["pages"], today, read)
+    kept |= {"pages": full.pop("pages"), "alerts": alerts}
+    status["alerts"] = full["alerts"] = kept["checked"]
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("status.json", status), ("recalls.json", full)):
+    for name, data in (("status.json", status), ("recalls.json", full), ("alerts.json", kept)):
         (out / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(full['recalls']):,} recalls, newest {status['newest']}. {len(status['products']):,} products named by barcode, "
-          f"{len(status['brands']):,} brands with an open alert.")
+          f"{len(status['brands']):,} brands with an open alert. Alerts read {kept['checked']}.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) not in (2, 3, 4) or sys.argv[3:] not in ([], ["reports"]):
         sys.exit(__doc__)
-    main(*map(Path, sys.argv[1:]))
+    main(*map(Path, sys.argv[1:3]), only_reports=len(sys.argv) == 4)

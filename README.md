@@ -1,7 +1,7 @@
 # Ingredient Tracker
 
 Grades how healthy US packaged foods are, finds a similar product that grades better, and shows what changed
-in their ingredients. It checks FDA recalls every day, warns when a newer label lists an allergen, and has a barcode
+in their ingredients. It checks FDA recall reports every day, warns when a newer label lists an allergen, and has a barcode
 scanner. A grocery cart adds up the nutrition for a day, week or month and says what is missing.
 
 **[See the live site](https://apexaryan.github.io/ingredient-tracker/)**
@@ -16,7 +16,7 @@ scanner. A grocery cart adds up the nutrition for a day, week or month and says 
 - **410,033** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
   87.3% for the Nutri-Score formula it is based on, judged by AI ([how it was tested](#health-grade))
 - **327,346** products with a healthier swap
-- **4,525** FDA recalls since 2024, checked daily. They name **617** of these products by barcode, 104 in a recall still open
+- **4,525** FDA recalls since 2024, with the reports checked daily. They name **617** of these products by barcode, 104 in a recall still open
   (December 30, 2026)
 - **129,207** products with a photo
 
@@ -31,7 +31,7 @@ flowchart LR
   DuckDB --> Site[Static website]
   SmartLabel[Brands' SmartLabel pages] --> Site
   Photos[Open Food Facts photo links] --> Site
-  FDA[FDA recalls] --> Daily[GitHub Actions<br>daily check] --> Site
+  FDA[FDA recall reports] --> Daily[GitHub Actions<br>daily check] --> Site
   Airflow[Airflow<br>checks weekly for a new release] -.-> Spark
   Airflow -.-> DuckDB
 ```
@@ -154,9 +154,14 @@ This is general guidance, not medical advice.
 
 ## Food recalls
 
-`.github/workflows/recalls.yml` runs every day on GitHub, so no computer has to be on. It reads FDA's recall alerts and its
-weekly report (openFDA), compares their barcodes with every product, and saves the result on the `recalls` branch,
-where the site reads it. Warnings show on the product, in search, in the cart and on saved products, and a recalled product
+FDA publishes recalls twice: an alert within days, and a weekly report that often comes a month or more later but has more
+barcodes. Both are compared with every product.
+
+- **Every day, on GitHub:** `.github/workflows/recalls.yml` reads the weekly reports from openFDA, which is meant for programs.
+- **On your computer:** `make recalls recalls-publish` also reads the early alerts. They are on FDA's website, which turns
+  GitHub's servers away, and that is respected.
+
+The result is saved on the `recalls` branch, where the site reads it. Warnings show on the product, in search, in the cart and on saved products, and a recalled product
 is never offered as a swap.
 
 - **By barcode only.** Many notices give none, so for those the site shows the brand's open recalls and asks the reader to
@@ -164,10 +169,9 @@ is never offered as a swap.
   beforehand. Details are in `labels/recalls/`.
 - **Most meat, poultry and egg recalls are missing.** USDA handles those and refuses programs. The site says so and links to
   USDA's list.
-- **Never "safe".** The site only says that no recall was found, and when it last checked. After 3 days without a check it warns.
+- **Never "safe".** The site only says that no recall was found, and when each source was last read. It warns when either is more than 3 days
+  old.
 - **Polite:** FDA asks for 30 seconds between pages, so each alert is read once, at that pace.
-
-`make recalls` runs the same check on this computer.
 
 ## New allergens
 
