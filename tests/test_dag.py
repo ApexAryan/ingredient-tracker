@@ -17,5 +17,5 @@ def test_steps_run_in_order(dag):
         order.append(task.task_id)
         assert len(task.downstream_list) <= 1
         task = task.downstream_list[0] if task.downstream_list else None
-    assert order == ["check", "download", "bronze", "history", "changes", "nutrition", "health", "dbt_build", "report", "finish"]
+    assert order == ["check", "download", "bronze", "history", "changes", "nutrition", "health", "swaps", "dbt_build", "report", "finish"]
     assert len(order) == len(dag.tasks)

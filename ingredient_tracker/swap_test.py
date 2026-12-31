@@ -1,7 +1,8 @@
-"""Test the swaps against a simple method: python -m ingredient_tracker.swap_test {draw,show,score} {tune,test,test2}
+"""Test the swap finder in swaps.py against a simple method: python -m ingredient_tracker.swap_test {draw,show,score} {tune,test,test2}
 
 The simple method takes the better-graded product in the same category whose name shares the most words.
 "draw" writes both picks side by side in random order. "score" says how often each was judged the better swap.
+The simple method won, so swaps.py now works the same way. See labels/swaps/README.md.
 """
 import csv
 import multiprocessing as mp
@@ -12,9 +13,9 @@ from pathlib import Path
 
 import duckdb
 
-from .config import DATA
+from .config import DATA, SILVER
 from .health_test import chance
-from .swaps import Shelf, shelf
+from .swaps import Shelf, connect, shelf
 
 FOLDER = Path("labels/swaps")
 SEEDS = {"tune": (20261231, 60), "test": (20270101, 150), "test2": (20270102, 150)}
@@ -31,7 +32,7 @@ def simple(s: Shelf, position: int) -> str | None:
 def both(job: tuple[str, list[str]]) -> list[tuple[str, str, str]]:
     """(product, our pick, the simple pick) for some products of one category."""
     category, barcodes = job
-    with duckdb.connect(str(DATA / "warehouse.duckdb"), read_only=True, config={"threads": 1}) as db:
+    with connect(SILVER) as db:
         s = shelf(db, category)
     place = {f.barcode: i for i, f in enumerate(s.foods)}
     return [(b, next((x[0] for x in s.swaps(s.foods[place[b]], place[b])), ""), simple(s, place[b]) or "") for b in barcodes]

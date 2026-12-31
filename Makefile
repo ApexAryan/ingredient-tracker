@@ -1,6 +1,6 @@
 RUN = docker compose run --rm spark
 
-.PHONY: build test download bronze history changes nutrition health report all dbt smoke airflow airflow-stop test-dag site site-publish smartlabel site-open site-test snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
+.PHONY: build test download bronze history changes nutrition health swaps report all dbt smoke airflow airflow-stop test-dag site site-publish smartlabel site-open site-test snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
 build:    ; docker compose build
 test:     ; $(RUN) python -m pytest -q
 download: ; $(RUN) python -m ingredient_tracker download
@@ -9,6 +9,7 @@ history:  ; $(RUN) python -m ingredient_tracker history
 changes:  ; $(RUN) python -m ingredient_tracker changes
 nutrition: ; $(RUN) python -m ingredient_tracker nutrition
 health:   ; $(RUN) python -m ingredient_tracker health
+swaps:    ; $(RUN) python -m ingredient_tracker swaps
 report:   ; $(RUN) python -m ingredient_tracker report
 all:      ; $(RUN) sh -c "python -m ingredient_tracker all && dbt build && python -m ingredient_tracker finish"
 dbt:      ; $(RUN) dbt build

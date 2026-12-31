@@ -41,8 +41,14 @@ def test_no_weak_matches():
 
 def test_never_adds_meat_or_drops_a_claim():
     assert swaps(item("me", "VEGAN SPICY JERKY", "E", 25, "SOY PROTEIN"), item("x", "SPICY BEEF JERKY", "B", 2, "BEEF"),
-                 item("y", "SPICY JERKY", "B", 2, "SOY PROTEIN"), item("z", "VEGAN SPICY JERKY", "C", 5, "SOY PROTEIN", brand="OTHER")) == ["z"]
+                 item("y", "SPICY JERKY", "B", 2, "SOY PROTEIN"), item("z", "VEGAN SPICY JERKY", "C", 5, "SOY PROTEIN, SALT", brand="OTHER")) == ["z"]
 
 
 def test_the_same_product_is_listed_once():
     assert len(swaps(item("me", "LIME CHIPS", "D", 15), *[item(f"x{i}", "LIME CHIPS", "B", 2, brand="OTHER") for i in range(4)])) == 1
+
+
+def test_the_same_single_ingredient_is_not_a_swap():
+    oil = lambda barcode, grade, score, ingredients: item(barcode, "COCONUT OIL", grade, score, ingredients, brand=barcode)
+    assert swaps(oil("me", "E", 25, "COCONUT OIL"), oil("x", "B", 2, "COCONUT OIL"), oil("y", "C", 5, "COCONUT OIL, OLIVE OIL")) == ["y"]
+    assert swaps(item("me", "GROUND BEEF", "D", 15, "BEEF"), item("x", "LEAN GROUND BEEF", "A", -1, "BEEF")) == ["x"]

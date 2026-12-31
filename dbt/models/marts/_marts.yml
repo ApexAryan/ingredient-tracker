@@ -43,6 +43,10 @@ models:
         data_tests:
           - accepted_values:
               arguments: {values: [ok, missing, implausible, not_graded]}
+  - name: mart_swaps
+    columns:
+      - name: swap_id
+        data_tests: [unique, not_null]
 
 unit_tests:
   - name: dyes_are_recognized_however_they_are_written

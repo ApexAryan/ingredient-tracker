@@ -13,3 +13,4 @@ sources:
       - name: ingredient_changes
       - name: nutrition
       - name: health
+      - name: swaps

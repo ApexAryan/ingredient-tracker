@@ -1,11 +1,15 @@
 """Silver: healthier swaps for each product, with how close each one is: python -m ingredient_tracker swaps
 
 A swap comes from the same category and must grade clearly better. It never adds meat or fish to a food that
-has none, and keeps claims such as "vegan" or "gluten free". Closeness runs from 0 to 100:
+has none, keeps claims such as "vegan" or "gluten free", and is not the same single ingredient under another brand.
 
-  name         40  shared words, where a rarer word such as "teriyaki" counts more than a common one
-  ingredients  20  shared ingredients, weighted the same way and by how early they are listed
+Swaps are ordered by the share of name words they have in common, then by the better grade. A more elaborate
+order lost to this one in two blind tests (labels/swaps/README.md). The closeness score, 0 to 100, is there to
+show how good the match is and to leave out weak ones:
+
+  name         40  share of words in common
   type         25  the word that says what it is: "chips", "bread", "salsa"
+  ingredients  20  shared ingredients, where rarer ones and those listed early count more
   balance      15  how alike the calories split between protein, carbs and fat
 
 Plain Python with no Spark. Each category is worked out on its own, so they run side by side.
@@ -13,6 +17,7 @@ Plain Python with no Spark. Each category is worked out on its own, so they run 
 import heapq
 import multiprocessing as mp
 import re
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from math import log, sqrt
@@ -24,13 +29,11 @@ from .parser import parse
 
 WEIGHTS = {"name": 40, "ingredients": 20, "type": 25, "balance": 15}
 KEEP = 8                # per product, so some are left after a dietary filter
-SHORTLIST = 60          # best names that go on to the full comparison
-CLOSE_ENOUGH = 41       # below this there is no swap
+SHORTLIST = 200         # best names looked at for each product
+CLOSE_ENOUGH = 25       # below this there is no swap
 BETTER_BY = 3           # points of health score, on top of a better letter
-# Used only to choose between swaps that are about as close.
-RECENT, RECENT_BONUS = 2024, 3  # an older product may be gone from shops
-GAIN_BONUS = 10                 # for a swap that is much healthier, not just a little
-RARE = 8                        # a word on fewer products than this counts as if it were on this many
+RECENT = 2024           # between equal swaps a newer label wins, because an older product may be gone from shops
+RARE = 8                # an ingredient on fewer products than this counts as if it were on this many
 SAME_WORD = {"DOUGHNUT": "DONUT", "GUMMI": "GUMMY", "BARBECUE": "BBQ", "BARBEQUE": "BBQ", "YOGHURT": "YOGURT", "CATSUP": "KETCHUP",
              "CHILE": "CHILI", "CHILLI": "CHILI", "FLAKED": "FLAKE", "UNSWEET": "UNSWEETENED", "VEGGY": "VEGETABLE"}
 
@@ -104,12 +107,10 @@ class Shelf:
     """The products of one category, ready to be compared with each other."""
 
     def __init__(self, foods: list[Food]):
-        self.foods = sorted(foods, key=lambda f: (f.grade, f.barcode))
+        self.foods = sorted(foods, key=lambda f: (f.grade, f.year < RECENT, f.barcode))
         n = len(foods)
         rarity = lambda counts: {w: log(1 + n / max(c, RARE)) for w, c in counts.items()}
-        self.word_weight = rarity(Counter(w for f in foods for w in f.words))
         self.part_weight = rarity(Counter(p for f in foods for p in f.parts))
-        self.length = [sqrt(sum(self.word_weight[w] ** 2 for w in f.words)) or 1 for f in self.foods]
         self.part_maps = [{p: self.part_weight[p] / sqrt(i + 1) for i, p in enumerate(f.parts)} for f in self.foods]
         self.sets = [set(f.words) for f in self.foods]
         self.having = defaultdict(list)  # word -> positions, healthiest grade first
@@ -120,22 +121,16 @@ class Shelf:
         self.known = {}
 
     def by_name(self, f: Food) -> list[tuple[float, int]]:
-        """Better-graded products with the most similar names, as (similarity 0 to 1, position)."""
+        """Better-graded products as (share of words in common, position): most alike first, then best grade."""
         end = self.starts[f.grade]
-        key = (tuple(sorted(f.words)), end, f.kind)
+        key = (frozenset(f.words), end, f.kind)
         if key not in self.known:
-            total = defaultdict(float)
+            words, common = set(f.words), Counter()
             for w in f.words:
-                gain = self.word_weight[w] ** 2
-                for i in self.having[w]:
-                    if i >= end:
-                        break
-                    total[i] += gain
-            length, words = sqrt(sum(self.word_weight[w] ** 2 for w in f.words)) or 1, set(f.words)
-            # The average of two measures: one that favors rare words, and the plain share of words in common.
-            alike = lambda i, t: (t / length / self.length[i] + len(words & self.sets[i]) / len(words | self.sets[i])) / 2
-            self.known[key] = heapq.nlargest(3 * SHORTLIST, ((alike(i, t), i) for i, t in total.items() if self.foods[i].kind == f.kind))
-        return [(s, i) for s, i in self.known[key] if self.foods[i].score <= f.score - BETTER_BY
+                common.update(self.having[w][:bisect_left(self.having[w], end)])
+            alike = ((n / len(words | self.sets[i]), -i) for i, n in common.items() if self.foods[i].kind == f.kind)
+            self.known[key] = [(share, -i) for share, i in heapq.nlargest(SHORTLIST, alike)]
+        return [(share, i) for share, i in self.known[key] if self.foods[i].score <= f.score - BETTER_BY
                 and (f.animal or not self.foods[i].animal) and f.claims <= self.foods[i].claims]
 
     def closeness(self, f: Food, parts: dict, name: float, i: int) -> dict[str, float]:
@@ -147,53 +142,65 @@ class Shelf:
                 "balance": 1 - sum(abs(a - b) for a, b in zip(f.balance, g.balance)) / 2}
 
     def swaps(self, f: Food, position: int) -> list[tuple]:
-        """Up to KEEP swaps as (barcode, closeness, name, ingredients, type, balance), closest first."""
-        ranked = []
-        for name, i in self.by_name(f)[:SHORTLIST]:
+        """Up to KEEP swaps as (barcode, closeness, name, ingredients, type, balance), best first."""
+        out, seen = [], {(f.brand, frozenset(f.words))}
+        for name, i in self.by_name(f):
+            g = self.foods[i]
+            if (key := (g.brand, frozenset(g.words))) in seen:
+                continue
+            if len(f.parts) == 1 and f.parts == g.parts and not f.animal:
+                continue  # the same single ingredient is the same food, so a better grade comes from a label mistake
             parts = self.closeness(f, self.part_maps[position], name, i)
             total = sum(WEIGHTS[k] * v for k, v in parts.items())
-            bonus = RECENT_BONUS * (self.foods[i].year >= RECENT) + GAIN_BONUS * min(1, (f.score - self.foods[i].score) / 15)
             if total >= CLOSE_ENOUGH:
-                ranked.append((total + bonus, -i, total, parts))
-        out, seen = [], {(f.brand, tuple(sorted(f.words)))}
-        for _, i, total, parts in sorted(ranked, key=lambda r: r[:2], reverse=True):
-            g = self.foods[-i]
-            if (key := (g.brand, tuple(sorted(g.words)))) not in seen:
                 seen.add(key)
                 out.append((g.barcode, round(total), *(round(100 * parts[k]) for k in WEIGHTS)))
-        return out[:KEEP]
+            if len(out) == KEEP:
+                break
+        return out
 
 
-QUERY = """select h.barcode, h.product_name, h.brand, h.grade, h.score, h.kind, year(h.last_verified), p.current_ingredients,
-        h.protein, h.carbs, h.fat
-    from mart_health h join dim_products p using (barcode)
-    where h.grade is not null and h.kcal is not null and h.category = ?"""
+FOODS = """create view foods as
+    select p.barcode, p.product_name, coalesce(p.brand_name, p.brand_owner) as brand, h.grade, h.score, h.kind, year(p.last_verified) as year,
+        v.ingredients, n.protein, n.carbs, n.fat, p.branded_food_category as category
+    from '{0}/products/*.parquet' p join '{0}/health/*.parquet' h using (barcode) join '{0}/nutrition/*.parquet' n using (barcode)
+        left join (select barcode, ingredients from '{0}/ingredient_versions/*.parquet' where is_current) v using (barcode)
+    where h.grade is not null and n.kcal is not null and p.branded_food_category is not null"""
+
+
+def connect(silver: Path, threads: int = 1) -> duckdb.DuckDBPyConnection:
+    db = duckdb.connect(config={"threads": threads})
+    db.execute(FOODS.format(silver))
+    return db
 
 
 def shelf(db: duckdb.DuckDBPyConnection, category: str) -> Shelf:
-    return Shelf([food(r) for r in db.execute(QUERY, [category]).fetchall()])
+    return Shelf([food(r) for r in db.execute("select * exclude (category) from foods where category = ?", [category]).fetchall()])
 
 
 def work(job: tuple[str, str]) -> list[tuple]:
-    path, category = job
-    with duckdb.connect(path, read_only=True, config={"threads": 1}) as db:
+    silver, category = job
+    with connect(silver) as db:
         s = shelf(db, category)
-    return [(f.barcode, rank, *swap) for i, f in enumerate(s.foods) if f.grade > "A"
-            for rank, swap in enumerate(s.swaps(f, i), 1)]
+    return [(f.barcode, place, *swap) for i, f in enumerate(s.foods) if f.grade > "A"
+            for place, swap in enumerate(s.swaps(f, i), 1)]
 
 
-def build(warehouse: Path, out: Path) -> tuple[int, int]:
-    """Write every swap. Returns how many products have one and how many could use one."""
-    with duckdb.connect(str(warehouse), read_only=True) as db:
-        sizes = db.sql("select category, count(*) from mart_health where grade is not null and category is not null group by 1 order by 2 desc").fetchall()
-        need = db.sql("select count(*) from mart_health where grade > 'A'").fetchone()[0]
+def build(silver: Path) -> dict[str, int]:
+    """Write every swap to silver/swaps and count the products that have one."""
+    with connect(silver, 4) as db:
+        categories = [c for c, _ in db.sql("select category, count(*) from foods group by 1 order by 2 desc").fetchall()]
+        need = db.sql("select count(*) from foods where grade > 'A'").fetchall()[0][0]
+    out = silver / "swaps"
     out.mkdir(parents=True, exist_ok=True)
-    text = out / "swaps.csv"
+    text, done = out / "swaps.csv", out / "swaps.parquet"
     with mp.Pool(4) as pool, text.open("w") as f:
         f.write("barcode,place,swap_barcode,closeness,name_match,ingredient_match,type_match,balance_match\n")
-        for rows in pool.imap_unordered(work, [(str(warehouse), c) for c, _ in sizes]):
+        for rows in pool.imap_unordered(work, [(silver, c) for c in categories]):
             f.writelines(",".join(map(str, r)) + "\n" for r in rows)
-    duckdb.sql(f"""copy (select * from read_csv('{text}', types = {{'barcode': 'varchar', 'swap_barcode': 'varchar'}}) order by barcode, place)
-        to '{out}/swaps.parquet' (format parquet)""")
+    whole = "place closeness name_match ingredient_match type_match balance_match".split()
+    types = {"barcode": "varchar", "swap_barcode": "varchar"} | {c: "integer" for c in whole}
+    duckdb.sql(f"copy (select * from read_csv('{text}', types = {types}) order by barcode, place) to '{done}' (format parquet)")
     text.unlink()
-    return duckdb.sql(f"select count(distinct barcode) from '{out}/swaps.parquet'").fetchone()[0], need
+    have, rows = duckdb.sql(f"select count(distinct barcode), count(*) from '{done}'").fetchall()[0]
+    return {"graded B to E": need, "with a swap": have, "swaps": rows}

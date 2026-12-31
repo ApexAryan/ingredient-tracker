@@ -1,4 +1,4 @@
-"""Command line: python -m ingredient_tracker {check,download,bronze,history,changes,nutrition,health,report,finish,all,sample,final-sample}"""
+"""Command line: python -m ingredient_tracker {check,download,bronze,history,changes,nutrition,health,swaps,report,finish,all,sample,final-sample}"""
 import argparse
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import time
 
 from pyspark.sql import functions as F
 
-from . import config, download, grades, history, nutrition, releases, sample
+from . import config, download, grades, history, nutrition, releases, sample, swaps
 from .bronze import build_bronze
 from .changes import ingredient_changes
 from .spark import get_spark
@@ -100,6 +100,11 @@ def run_health():
         print(f"  {name:<12} {n:>8,}")
 
 
+def run_swaps():
+    for name, n in swaps.build(config.SILVER).items():
+        print(f"  {name:<14} {n:>9,}")
+
+
 def run_report():
     spark = get_spark()
     p = spark.read.parquet(str(config.SILVER / "products")).cache()
@@ -132,7 +137,7 @@ def run_final_sample():
 
 # "all" runs these in order. Drawing the labeling sample is a one-time step, so it is separate.
 STEPS = {"download": run_download, "bronze": run_bronze, "history": run_history, "changes": run_changes,
-         "nutrition": run_nutrition, "health": run_health, "report": run_report}
+         "nutrition": run_nutrition, "health": run_health, "swaps": run_swaps, "report": run_report}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(prog="ingredient_tracker")

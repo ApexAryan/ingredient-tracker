@@ -31,10 +31,11 @@ ROWS = [
     (9, "00000000444444", "Granola", "ORGANIC OATS, ORGANIC HONEY", "2021-01-01", "United States"),
     (10, "00000000444444", "Granola", "ORGANIC OATS, HONEY", "2022-01-01", "United States"),        # lost organic
     (11, "00000000555555", "Water", "", "2022-01-01", "United States"),                             # no list
+    (12, "00000000666666", "Fruit Candy", "CORN SYRUP, SUGAR, PECTIN", "2022-01-01", "United States"),  # a swap for Candy
 ]
 
 # Newest record of each product: kcal, protein, carbs, fat, saturated fat, sugar, sodium in mg, fiber. Gummies have none.
-FACTS = {2: (380, 5, 85, 3, 0.5, 38, 400, 6), 5: (390, 0, 96, 0, 0, 70, 50, 0), 10: (400, 10, 70, 9, 1, 12, 20, 9), 11: (0,) * 8}
+FACTS = {2: (380, 5, 85, 3, 0.5, 38, 400, 6), 5: (390, 0, 96, 0, 0, 70, 50, 0), 10: (400, 10, 70, 9, 1, 12, 20, 9), 11: (0,) * 8, 12: (200, 2, 45, 0, 0, 20, 50, 5)}
 
 
 def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
@@ -47,9 +48,9 @@ def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
 def make_release(folder: Path) -> None:
     folder.mkdir(parents=True)
     rows = []
-    for fdc_id, gtin, _, ingredients, date, country in ROWS:
+    for fdc_id, gtin, name, ingredients, date, country in ROWS:
         v = dict(fdc_id=fdc_id, gtin_upc=gtin, brand_owner="Acme", ingredients=ingredients,
-                 modified_date=date, available_date=date, market_country=country)
+                 modified_date=date, available_date=date, market_country=country, branded_food_category="Candy" if "Candy" in name else "")
         rows.append([v.get(c, "") for c in COLUMNS] + ["30", "g", "1 cup", "", ""])
     write_csv(folder / "branded_food.csv", [*COLUMNS, *SERVING], rows)
     write_csv(folder / "food.csv", ["fdc_id", "description"], [[r[0], r[2]] for r in ROWS])
@@ -66,7 +67,7 @@ def main() -> None:
         for release in RELEASES:
             make_release(Path(tmp) / "raw" / release)
         env = os.environ | {"DATA_DIR": tmp}
-        for step in ("bronze", "history", "changes", "nutrition", "health"):
+        for step in ("bronze", "history", "changes", "nutrition", "health", "swaps"):
             subprocess.run([sys.executable, "-m", "ingredient_tracker", step], env=env, check=True)
         subprocess.run(["dbt", "build", "--target-path", f"{tmp}/target", "--log-path", f"{tmp}/logs"], env=env, check=True)
 
@@ -76,6 +77,7 @@ def main() -> None:
             "real changes": db.sql("select count(*) from fct_ingredient_changes").fetchall()[0][0],
             "dye-free now": [r[0] for r in db.sql("select product_name from mart_dye_removals").fetchall()],
             "grades": dict(db.sql("select product_name, coalesce(grade, grade_status) from mart_health").fetchall()),
+            "swaps": db.sql("select product_name, swap_name from mart_swaps order by all").fetchall(),
             "lost organic": db.sql("select product_name, ingredient from fct_change_items join dim_products using (barcode) "
                                    "where direction = 'lost_organic'").fetchall(),
         }
@@ -88,8 +90,8 @@ def main() -> None:
         site = export(db, Path(tmp) / "site2", [page])
         got["with SmartLabel"] = [site["changed"], site["dyes"], site["smartlabel"], site["latest"].isoformat()]
         db.close()
-    want = {"products": 5, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
-            "grades": {"Fruit Rings": "D", "Candy": "E", "Gummies": "missing", "Granola": "A", "Water": "A"},
+    want = {"products": 6, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
+            "grades": {"Fruit Rings": "D", "Candy": "E", "Gummies": "missing", "Granola": "A", "Water": "A", "Fruit Candy": "C"}, "swaps": [("Candy", "Fruit Candy")],
             "on the site": [2, 1, 1], "with SmartLabel": [2, 0, 1, "2026-12-01"]}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")

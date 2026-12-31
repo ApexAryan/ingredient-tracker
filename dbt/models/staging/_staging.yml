@@ -41,3 +41,7 @@ models:
     columns:
       - name: barcode
         data_tests: [unique, not_null]
+  - name: stg_swaps
+    columns:
+      - name: swap_id
+        data_tests: [unique, not_null]

@@ -23,6 +23,8 @@ TABLES = {
         calories_points double, sugar_points double, saturated_fat_points double, salt_points double, sweetener_points double,
         additives_points double, fiber_points double, protein_points double, produce_points double, whole_grain_points double,
         additives array""",
+    "swaps": """barcode string, place number, swap_barcode string, closeness number, name_match number,
+        ingredient_match number, type_match number, balance_match number""",
 }
 
 
