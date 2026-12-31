@@ -29,6 +29,12 @@ jobs:
           fi
       - name: Check for recalls
         run: python3 -m ingredient_tracker.recalls result last
+      # USDA handles meat, poultry and egg recalls, but refused a program run from a home computer. Runs started by hand ask
+      # once more from here and print the answer. A refusal is respected, not worked around.
+      - name: Ask whether USDA allows it
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: curl -sS -o /dev/null -w "USDA answered %{http_code}\n" -A "ingredient-tracker/1.0" https://www.fsis.usda.gov/fsis/api/recall/v/1
       - name: Save the result
         env:
           TOKEN: ${{ github.token }}

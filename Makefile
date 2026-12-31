@@ -21,7 +21,7 @@ site-publish: ; ./publish_site.sh
 smartlabel: ; $(RUN) sh -c "python -m ingredient_tracker.smartlabel collect && python -m ingredient_tracker.smartlabel compare"
 recalls:   ; python3 -m ingredient_tracker.recalls site/data/recalls site/data/recalls
 photos:    ; $(RUN) sh -c "python -m ingredient_tracker.photos openfoodfacts && python -m ingredient_tracker.photos smartlabel"
-site-open: ; @echo "http://localhost:8770 (Control-C stops it)"; cd site && python3 -m http.server 8770 --bind 127.0.0.1
+site-open: ; python3 -m ingredient_tracker.serve
 
 snowflake:         snowflake-load snowflake-dbt snowflake-compare
 snowflake-load: ; docker compose run --rm snowflake python -m ingredient_tracker.warehouse

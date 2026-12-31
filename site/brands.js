@@ -34,7 +34,7 @@ function bar(t, minGraded) {
 }
 const LINES = [["Products", t => n(t.products)], ["Graded A or B", t => percent(t.grade_a + t.grade_b, t.graded)], ["Changed their ingredients", t => `${n(t.changed_products)} (${percent(t.changed_products, t.products)})`],
   ["List an artificial dye", t => `${n(t.has_dye_now)} (${percent(t.has_dye_now, t.products)})`], ["Dropped artificial dyes", t => n(t.dropped_dyes)], ["Have a label from 2024 or later", t => percent(t.recent_labels, t.products)]];
-const old = (name, t) => t.recent_labels / t.products < 0.5 && h("p", { class: "warn" }, `Only ${percent(t.recent_labels, t.products)} of ${name}’s labels here are from 2024 or later, so today’s products may differ.`);
+const old = (name, t) => t.recent_labels / t.products < 0.5 && h("p", { class: "note" }, `${t.recent_labels / t.products < 0.005 ? "Almost none" : `Only ${percent(t.recent_labels, t.products)}`} of ${name}’s labels here are from 2024 or later, so today’s products may differ.`);
 
 export async function brandsPage() {
   const [{ list }, s] = await Promise.all([brands(), settings()]);
