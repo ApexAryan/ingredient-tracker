@@ -3,8 +3,8 @@ import pytest
 from ingredient_tracker.swaps import Shelf, food, name_words, stem, type_words
 
 
-def item(barcode, name, grade, score, ingredients="CORN, OIL, SALT", brand="ACME", protein=5, carbs=60, fat=20, year=2022):
-    return food((barcode, name, brand, grade, score, "food", year, ingredients, protein, carbs, fat))
+def item(barcode, name, grade, score, ingredients="CORN, OIL, SALT", brand="ACME", protein=5, carbs=60, fat=20, year=2022, kcal=440):
+    return food((barcode, name, brand, grade, score, "food", year, ingredients, protein, carbs, fat, kcal))
 
 
 def swaps(*foods):
@@ -52,3 +52,9 @@ def test_the_same_single_ingredient_is_not_a_swap():
     oil = lambda barcode, grade, score, ingredients: item(barcode, "COCONUT OIL", grade, score, ingredients, brand=barcode)
     assert swaps(oil("me", "E", 25, "COCONUT OIL"), oil("x", "B", 2, "COCONUT OIL"), oil("y", "C", 5, "COCONUT OIL, OLIVE OIL")) == ["y"]
     assert swaps(item("me", "GROUND BEEF", "D", 15, "BEEF"), item("x", "LEAN GROUND BEEF", "A", -1, "BEEF")) == ["x"]
+
+
+def test_a_dry_mix_is_not_a_swap_for_a_ready_food():
+    soup = item("me", "CHICKEN TORTILLA SOUP", "C", 6, "CHICKEN", kcal=36)
+    assert swaps(soup, item("mix", "CHICKEN TORTILLA SOUP", "A", -2, "CHICKEN", brand="OTHER", kcal=391),
+                 item("can", "CHICKEN TORTILLA SOUP", "A", -1, "CHICKEN", brand="THIRD", kcal=60)) == ["can"]

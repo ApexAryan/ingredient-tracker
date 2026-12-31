@@ -19,6 +19,8 @@ def as_text(column: str, kind: str) -> str:
         text = f"array_to_string({column}, '^')"
     elif kind == "BOOLEAN":
         text = f"case when {column} then 'T' when not {column} then 'F' end"
+    elif kind == "DOUBLE":  # one writes 12.0 and the other 12, so give both the same number of decimals
+        text = f"cast(cast({column} as decimal(28, 4)) as varchar)"
     else:
         text = f"cast({column} as varchar)"
     return f"coalesce({text}, '~')"

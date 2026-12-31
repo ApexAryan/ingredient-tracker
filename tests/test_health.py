@@ -144,3 +144,9 @@ def test_the_points_add_up_to_the_score():
     for rules in (Rules(), IMPROVED):
         g = grade(facts(380, 37.5, 5, 500, 5, 3.1), "x", "Cereal", "WHOLE GRAIN CORN, SUGAR, SALT, BHT", rules)
         assert sum(g.points.values()) == pytest.approx(g.score, abs=0.02)
+
+
+def test_soft_drinks_are_not_mistaken_for_alcohol():
+    soda = facts(42, 0, 11.8, 0, 0)
+    assert grade(soda, "Cola", "Non Alcoholic Beverages - Ready to Drink", "WATER, SUGAR").status != "not_graded"
+    assert grade(soda, "Lager", "Alcoholic Beverages", "WATER, MALT").status == "not_graded"

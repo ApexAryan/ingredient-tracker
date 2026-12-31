@@ -27,10 +27,12 @@ pick was acceptable.
   so a better grade there comes from a label mistake. Meat is the exception, because leaner cuts really differ.
 - A swap with a closeness score under 25 is left out. The number was chosen by looking at these same picks, and it is not
   precise: weak names also hide some good swaps.
+- A swap with more than three times the calories per 100 g is left out. It is usually a dry form of the food, such as soup
+  mix for canned soup, and grades compare equal weights.
 - Between two equal swaps, the one with a newer label wins.
 
-With these rules the first choice is unchanged for 276 of the 300 tested products, different for 11 and gone for 13.
-Of the 9 picks judged to be a different food, 7 are gone or replaced. So are 10 of the 83 picks judged better than the other method's.
+With these rules the first choice is unchanged for 273 of the 300 tested products, different for 13 and gone for 14.
+Of the 9 picks judged to be a different food, 7 are gone or replaced. So are 11 of the 83 picks judged better than the other method's.
 
 ## Limits
 

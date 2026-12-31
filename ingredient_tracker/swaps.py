@@ -1,7 +1,8 @@
 """Silver: healthier swaps for each product, with how close each one is: python -m ingredient_tracker swaps
 
 A swap comes from the same category and must grade clearly better. It never adds meat or fish to a food that
-has none, keeps claims such as "vegan" or "gluten free", and is not the same single ingredient under another brand.
+has none, keeps claims such as "vegan" or "gluten free", is not the same single ingredient under another brand,
+and is not a much drier food, such as soup mix for canned soup, because grades compare equal weights.
 
 Swaps are ordered by the share of name words they have in common, then by the better grade. A more elaborate
 order lost to this one in two blind tests (labels/swaps/README.md). The closeness score, 0 to 100, is there to
@@ -31,6 +32,7 @@ WEIGHTS = {"name": 40, "ingredients": 20, "type": 25, "balance": 15}
 KEEP = 8                # per product, so some are left after a dietary filter
 SHORTLIST = 200         # best names looked at for each product
 CLOSE_ENOUGH = 25       # below this there is no swap
+DRIER = 3               # a swap with more than this many times the calories per 100 g is a dry form of the food
 BETTER_BY = 3           # points of health score, on top of a better letter
 RECENT = 2024           # between equal swaps a newer label wins, because an older product may be gone from shops
 RARE = 8                # an ingredient on fewer products than this counts as if it were on this many
@@ -91,16 +93,17 @@ class Food:
     balance: tuple[float, float, float]
     animal: bool            # names meat or fish, in its name or its ingredients
     claims: frozenset[int]
+    kcal: float             # per 100 g
 
 
 def food(row: tuple) -> Food:
-    barcode, name, brand, grade, score, kind, year, ingredients, protein, carbs, fat = row
+    barcode, name, brand, grade, score, kind, year, ingredients, protein, carbs, fat, kcal = row
     calories = (4 * (protein or 0), 4 * (carbs or 0), 9 * (fat or 0))
     total = sum(calories) or 1
     label = f"{name} {ingredients or ''}".upper()
     return Food(barcode, name or "", brand or "", grade, score, kind, year or 0, name_words(name, brand), type_words(name, brand),
                 parse(ingredients)[:25], tuple(c / total for c in calories),
-                bool(ANIMAL.search(label)), frozenset(i for i, c in enumerate(CLAIMS) if c.search((name or "").upper())))
+                bool(ANIMAL.search(label)), frozenset(i for i, c in enumerate(CLAIMS) if c.search((name or "").upper())), kcal or 0)
 
 
 class Shelf:
@@ -131,7 +134,8 @@ class Shelf:
             alike = ((n / len(words | self.sets[i]), -i) for i, n in common.items() if self.foods[i].kind == f.kind)
             self.known[key] = [(share, -i) for share, i in heapq.nlargest(SHORTLIST, alike)]
         return [(share, i) for share, i in self.known[key] if self.foods[i].score <= f.score - BETTER_BY
-                and (f.animal or not self.foods[i].animal) and f.claims <= self.foods[i].claims]
+                and (f.animal or not self.foods[i].animal) and f.claims <= self.foods[i].claims
+                and self.foods[i].kcal <= DRIER * max(f.kcal, 20)]
 
     def closeness(self, f: Food, parts: dict, name: float, i: int) -> dict[str, float]:
         g, other = self.foods[i], self.part_maps[i]
@@ -162,7 +166,7 @@ class Shelf:
 
 FOODS = """create view foods as
     select p.barcode, p.product_name, coalesce(p.brand_name, p.brand_owner) as brand, h.grade, h.score, h.kind, year(p.last_verified) as year,
-        v.ingredients, n.protein, n.carbs, n.fat, p.branded_food_category as category
+        v.ingredients, n.protein, n.carbs, n.fat, n.kcal, p.branded_food_category as category
     from '{0}/products/*.parquet' p join '{0}/health/*.parquet' h using (barcode) join '{0}/nutrition/*.parquet' n using (barcode)
         left join (select barcode, ingredients from '{0}/ingredient_versions/*.parquet' where is_current) v using (barcode)
     where h.grade is not null and n.kcal is not null and p.branded_food_category is not null"""
