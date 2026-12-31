@@ -39,6 +39,8 @@ with DAG(
         >> step("bronze", f"{STEP} bronze", 30)
         >> step("history", f"{STEP} history", 30)
         >> step("changes", f"{STEP} changes", 30)
+        >> step("nutrition", f"{STEP} nutrition", 30)
+        >> step("health", f"{STEP} health", 30)
         >> step("dbt_build", "/usr/local/bin/dbt build", 15)
         >> step("report", f"{STEP} report", 15)
         # Only a run that got this far counts, so a failed release is tried again next week.

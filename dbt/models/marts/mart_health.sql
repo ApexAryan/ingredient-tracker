@@ -1,0 +1,41 @@
+-- One row per product: its health grade, what counted for and against it, and the nutrition behind it.
+-- Points above zero count against the food and points below zero for it. grade is null when grade_status is not "ok".
+select
+    h.barcode,
+    p.product_name,
+    p.brand,
+    p.category,
+    h.grade,
+    h.grade_status,
+    h.kind,
+    h.score,
+    h.calories_points,
+    h.sugar_points,
+    h.saturated_fat_points,
+    h.salt_points,
+    h.sweetener_points,
+    h.additives_points,
+    h.fiber_points,
+    h.protein_points,
+    h.produce_points,
+    h.whole_grain_points,
+    h.produce_share,
+    h.additives,
+    n.kcal,
+    n.protein,
+    n.carbs,
+    n.fat,
+    n.saturated_fat,
+    n.fiber,
+    n.sugar,
+    n.added_sugar,
+    n.sodium_mg,
+    n.serving_size,
+    n.serving_unit,
+    n.household_serving,
+    n.package_amount,
+    n.package_unit,
+    p.last_verified
+from {{ ref('stg_health') }} as h
+inner join {{ ref('dim_products') }} as p using (barcode)
+inner join {{ ref('stg_nutrition') }} as n using (barcode)

@@ -1,4 +1,4 @@
-"""Copy the three Parquet tables into Snowflake: python -m ingredient_tracker.warehouse"""
+"""Copy the Parquet tables into Snowflake: python -m ingredient_tracker.warehouse"""
 import os
 import time
 
@@ -15,6 +15,14 @@ TABLES = {
         records number, first_fdc_id number, replaced_on date, is_current boolean""",
     "ingredient_changes": """barcode string, version number, seen_on date, kind string, added array, removed array,
         lost_organic array, old_ingredients string, new_ingredients string, is_real boolean""",
+    "nutrition": """barcode string, fdc_id number, status string, kcal double, protein double, carbs double, fat double,
+        saturated_fat double, trans_fat double, fiber double, sugar double, added_sugar double, sodium_mg double,
+        sugar_alcohol double, serving_size double, serving_unit string, household_serving string,
+        package_amount double, package_unit string, as_prepared boolean""",
+    "health": """barcode string, grade string, grade_status string, kind string, score double, produce_share double,
+        calories_points double, sugar_points double, saturated_fat_points double, salt_points double, sweetener_points double,
+        additives_points double, fiber_points double, protein_points double, produce_points double, whole_grain_points double,
+        additives array""",
 }
 
 

@@ -10,7 +10,7 @@ import duckdb
 from .config import DATA
 from .warehouse import connect
 
-TABLES = ["dim_products", "fct_ingredient_changes", "fct_change_items", "mart_dye_removals", "mart_changes_by_year"]
+TABLES = ["dim_products", "fct_ingredient_changes", "fct_change_items", "mart_dye_removals", "mart_changes_by_year", "mart_health"]
 
 
 def as_text(column: str, kind: str) -> str:

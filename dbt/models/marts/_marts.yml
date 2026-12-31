@@ -31,6 +31,18 @@ models:
     columns:
       - name: year_seen
         data_tests: [unique, not_null]
+  - name: mart_health
+    columns:
+      - name: barcode
+        data_tests: [unique, not_null]
+      - name: grade
+        data_tests:
+          - accepted_values:
+              arguments: {values: [A, B, C, D, E]}
+      - name: grade_status
+        data_tests:
+          - accepted_values:
+              arguments: {values: [ok, missing, implausible, not_graded]}
 
 unit_tests:
   - name: dyes_are_recognized_however_they_are_written

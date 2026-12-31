@@ -1,4 +1,4 @@
-"""Command line: python -m ingredient_tracker {check,download,bronze,history,changes,report,finish,all,sample,final-sample}"""
+"""Command line: python -m ingredient_tracker {check,download,bronze,history,changes,nutrition,health,report,finish,all,sample,final-sample}"""
 import argparse
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import time
 
 from pyspark.sql import functions as F
 
-from . import config, download, history, releases, sample
+from . import config, download, grades, history, nutrition, releases, sample
 from .bronze import build_bronze
 from .changes import ingredient_changes
 from .spark import get_spark
@@ -86,6 +86,20 @@ def run_changes():
     print(f"  lost organic: {lost.count():,} changes on {lost.select('barcode').distinct().count():,} products")
 
 
+def run_nutrition():
+    # Every release still holds the older records, so the newest one covers every product.
+    spark, newest = get_spark(), max(releases.to_load())
+    counts = nutrition.build(spark, config.RAW / f"{newest}.zip", config.RAW / newest / "branded_food.csv",
+                             spark.read.parquet(str(config.SILVER / "products")), config.SILVER / "nutrition")
+    for name, n in sorted(counts.items(), key=lambda c: -c[1]):
+        print(f"  {name:<12} {n:>8,}")
+
+
+def run_health():
+    for name, n in sorted(grades.build(get_spark(), config.SILVER).items()):
+        print(f"  {name:<12} {n:>8,}")
+
+
 def run_report():
     spark = get_spark()
     p = spark.read.parquet(str(config.SILVER / "products")).cache()
@@ -117,7 +131,8 @@ def run_final_sample():
 
 
 # "all" runs these in order. Drawing the labeling sample is a one-time step, so it is separate.
-STEPS = {"download": run_download, "bronze": run_bronze, "history": run_history, "changes": run_changes, "report": run_report}
+STEPS = {"download": run_download, "bronze": run_bronze, "history": run_history, "changes": run_changes,
+         "nutrition": run_nutrition, "health": run_health, "report": run_report}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(prog="ingredient_tracker")
