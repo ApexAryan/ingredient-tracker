@@ -170,6 +170,19 @@ make site
 
 The same dbt models run on Snowflake. Nothing else in the project depends on it.
 
+![The five tables and three views dbt built, listed in Snowflake](docs/snowflake-tables.png)
+
+<details>
+<summary>dbt output from Snowflake: all 37 steps passed in 8 seconds (December 30, 2026)</summary>
+
+Lines that only say a step started are left out.
+
+![dbt build on Snowflake, ending with PASS=37 WARN=0 ERROR=0](docs/snowflake-dbt.jpg)
+
+</details>
+
+To set it up yourself:
+
 1. Make a key pair in `~/.snowflake/ingredient_tracker/` (`rsa_key.p8` and `rsa_key.pub`).
 2. Put the public key in `snowflake/setup.sql` and run that file once in Snowflake. It creates a
    login that can use only this database and one small warehouse with a spending cap.
