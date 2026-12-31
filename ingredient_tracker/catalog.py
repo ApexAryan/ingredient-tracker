@@ -9,7 +9,9 @@ items/<n>.json                everything a product page shows, PER_ITEMS product
 codes/<last 3 digits>.json    the number of each barcode
 basics.json                   plain foods the grocery cart can suggest
 grades.txt                    one letter per product, for filtering a search by grade
+catalog.txt.gz                barcode and brand of every product, for the daily recall check
 """
+import gzip
 import json
 import re
 import unicodedata
@@ -103,6 +105,8 @@ def export_catalog(db: duckdb.DuckDBPyConnection, out: Path, tidy, change_file: 
     files += write_all(out / "items", chunks(items, PER_ITEMS))
     (out / "basics.json").write_text(json.dumps(basics(db), separators=(",", ":")), encoding="utf-8")
     (out / "grades.txt").write_text("".join(p[9] or "-" for p in products), encoding="ascii")
+    lines = "\n".join(f"{p[0]}\t{' '.join((p[2] or p[3] or '').split())}" for p in products)
+    (out / "catalog.txt.gz").write_bytes(gzip.compress(lines.encode("utf-8"), mtime=0))
     return {"perRows": PER_ROWS, "perItems": PER_ITEMS, "recent": sum(p[6] >= RECENT for p in products), "skip": SKIP,
             "categories": categories, "points": COUNTED, "facts": NUTRITION, "additiveLimit": ADDITIVE_LIMIT,
             "additives": [{"name": a, "cost": cost, "pattern": p.pattern} for a, (cost, p) in ADDITIVES.items()],

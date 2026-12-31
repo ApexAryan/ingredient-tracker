@@ -1,6 +1,6 @@
 RUN = docker compose run --rm spark
 
-.PHONY: build test download bronze history changes nutrition health swaps report all dbt smoke airflow airflow-stop test-dag site site-publish smartlabel site-open site-test snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
+.PHONY: build test download bronze history changes nutrition health swaps report all dbt smoke airflow airflow-stop test-dag site site-publish smartlabel site-open site-test recalls photos snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
 build:    ; docker compose build
 test:     ; $(RUN) python -m pytest -q
 download: ; $(RUN) python -m ingredient_tracker download
@@ -19,6 +19,8 @@ site-test: ; node --test tests/*.test.mjs
 site:      ; $(RUN) python -m ingredient_tracker.site
 site-publish: ; ./publish_site.sh
 smartlabel: ; $(RUN) sh -c "python -m ingredient_tracker.smartlabel collect && python -m ingredient_tracker.smartlabel compare"
+recalls:   ; python3 -m ingredient_tracker.recalls site/data/recalls site/data/recalls
+photos:    ; $(RUN) sh -c "python -m ingredient_tracker.photos openfoodfacts && python -m ingredient_tracker.photos smartlabel"
 site-open: ; @echo "http://localhost:8770 (Control-C stops it)"; cd site && python3 -m http.server 8770 --bind 127.0.0.1
 
 snowflake:         snowflake-load snowflake-dbt snowflake-compare

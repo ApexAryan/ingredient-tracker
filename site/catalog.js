@@ -2,6 +2,7 @@
 import { get } from "./dom.js";
 import { check } from "./diet.js";
 import { facts } from "./health.js";
+import { recallsFor, recallStatus } from "./recalls.js";
 import { needs } from "./store.js";
 import { matches, searchWords, wordFile } from "./text.js";
 
@@ -41,12 +42,12 @@ export async function find(query) {
 /** The product checked against the person's needs, or null when none are set. */
 export const checked = (product, s) => needs().length ? check(product, needs(), facts(product, s)) : null;
 
-/** Swaps that fit the person's needs: [{ product, closeness, parts, diet }]. Ones that conflict are left out. */
+/** Swaps that fit the person's needs: [{ product, closeness, parts, diet }]. Ones that conflict or are recalled are left out. */
 export async function swaps(product) {
-  const s = await settings();
-  const all = await Promise.all((product.swaps ?? []).map(async ([number, closeness, name, type, ingredients, balance]) => {
+  const [s, recalled] = await Promise.all([settings(), recallStatus()]);
+  const all = (await Promise.all((product.swaps ?? []).map(async ([number, closeness, name, type, ingredients, balance]) => {
     const swap = await item(number);
     return { product: swap, closeness, parts: { Name: name, "Type of food": type, Ingredients: ingredients, "Protein, carb and fat balance": balance }, diet: checked(swap, s) };
-  }));
+  }))).filter(x => !recallsFor(recalled, x.product).open.length);
   return { fit: all.filter(x => x.diet?.status !== "conflict"), left: all.filter(x => x.diet?.status === "conflict").length };
 }

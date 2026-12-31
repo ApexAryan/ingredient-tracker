@@ -5,6 +5,7 @@ import { ALLERGENS, check, DIETS, needLabel } from "./diet.js";
 import { badge, get, h, many, n } from "./dom.js";
 import { facts } from "./health.js";
 import { dietLine } from "./product.js";
+import { recallLine, recallsFor, recallStatus } from "./recalls.js";
 import * as store from "./store.js";
 
 const PERIODS = [[1, "A day"], [7, "A week"], [14, "2 weeks"], [30, "A month"]];
@@ -47,8 +48,8 @@ async function load(entry) {
   }
   const at = await numberOf(entry.code);
   if (at === null) return null;
-  const product = await item(at);
-  return { entry, product, name: product.name, meta: product.brand, grade: product.grade, size: entry.size ?? product.package?.[0] ?? null, unit: product.package?.[1] ?? product.serving?.[1] ?? "g",
+  const [product, status] = await Promise.all([item(at), recallStatus()]);
+  return { entry, product, recall: recallLine(status, product), recalled: recallsFor(status, product).open.length > 0, name: product.name, meta: product.brand, grade: product.grade, size: entry.size ?? product.package?.[0] ?? null, unit: product.package?.[1] ?? product.serving?.[1] ?? "g",
     facts: facts(product, s), label: product.label, diet: checked(product, s) };
 }
 const basicDiet = food => store.needs().length ? check({ name: food.name, label: food.label, serving: [food.daily, "g"], verified: "2024-01-01" }, store.needs(), food.facts) : null;
@@ -98,7 +99,7 @@ let loaded; // the settings
 function line(x) {
   const { entry } = x, set = more => store.change(entry, more), missing = !x.size, title = x.product ? h("a", { href: `#/product/${x.product.code}` }, x.name) : h("b", {}, x.name);
   const step = (by, sign, word) => h("button", { type: "button", class: "small", "aria-label": `${word} ${x.name}`, onclick: () => entry.count + by > 0 ? set({ count: entry.count + by }) : store.remove(entry) }, sign);
-  return h("li", { class: "item" }, badge(x.grade), h("div", { class: "what" }, title, h("span", { class: "meta" }, x.meta), dietLine(x.diet),
+  return h("li", { class: "item" }, badge(x.grade), h("div", { class: "what" }, title, h("span", { class: "meta" }, x.meta), x.recall, dietLine(x.diet),
     !x.facts && h("p", { class: "diet unclear" }, "Not counted: no nutrition facts on record."),
     x.product?.prepared && h("p", { class: "meta" }, "The label gives nutrition for the prepared food, so this count is rough.")),
     h("div", { class: "controls" }, h("span", { class: "count" }, step(-1, "−", "One less"), h("span", { "aria-label": `${entry.count} in the cart` }, entry.count), step(1, "+", "One more")),
@@ -116,11 +117,11 @@ function adder() {
     if (text.length < 2) return out.replaceChildren();
     const s = await settings(), words = text.toLowerCase().split(/\s+/);
     const plain = (await get("basics")).filter(b => words.every(w => b.name.toLowerCase().includes(w.replace(/s$/, "")))).slice(0, 3);
-    const products = await Promise.all((await find(text)).slice(0, 8).map(item));
+    const status = await recallStatus(), products = await Promise.all((await find(text)).slice(0, 8).map(item));
     if (mine !== turn) return;
     const add = entry => h("button", { type: "button", class: "small", onclick: () => { store.put(entry); input.value = ""; out.replaceChildren(); input.focus(); } }, "Add");
     out.replaceChildren(...plain.map(b => h("li", { class: "with-grade" }, badge(b.grade), h("div", {}, h("b", {}, b.name), h("span", { class: "meta" }, `Basic food · ${b.package}`), dietLine(basicDiet(b))), add({ basic: b.name }))),
-      ...products.map(p => h("li", { class: "with-grade" }, badge(p.grade), h("div", {}, h("a", { href: `#/product/${p.code}` }, p.name), h("span", { class: "meta" }, [p.brand, p.weight].filter(Boolean).join(" · ")), dietLine(checked(p, s))), add({ code: p.code }))));
+      ...products.map(p => h("li", { class: "with-grade" }, badge(p.grade), h("div", {}, h("a", { href: `#/product/${p.code}` }, p.name), h("span", { class: "meta" }, [p.brand, p.weight].filter(Boolean).join(" · ")), recallLine(status, p), dietLine(checked(p, s))), add({ code: p.code }))));
     if (!plain.length && !products.length) out.replaceChildren(h("li", {}, "Nothing matches."));
   };
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => run().catch(console.error), 250); });
@@ -137,8 +138,10 @@ export async function cartPage() {
     if (!p) return;
     const all = (await Promise.all(store.cart().map(load))).filter(Boolean), target = targets(p), have = totals(all.map(counted)), rows = assess(have, target);
     const period = h("div", { class: "tabs", role: "group", "aria-label": "How long is this cart for?" }, PERIODS.map(([d, text]) => h("button", { type: "button", "aria-pressed": String(p.days === d), onclick: () => store.save({ profile: { ...p, days: d } }) }, text)));
+    const recalled = all.filter(x => x.recalled).length;
     const skipped = all.filter(x => !nutrition(counted(x))).length;
     const parts = [h("p", {}, `For ${many(p.people, "person").replace("persons", "people")}, ${many(p.days, "day")}${p.needs.length ? `. Checking for: ${p.needs.map(needLabel).join(", ")}` : ""}. `, h("a", { href: "#/needs" }, "Change your needs")), period,
+      recalled > 0 && h("p", { class: "recall big" }, h("strong", {}, `${many(recalled, "item")} in this cart ${recalled > 1 ? "have" : "has"} an open recall. `), "Check the lot code before you buy or eat it."),
       target.general && h("p", { class: "warn" }, p.pregnant || (p.age && p.age < 18) ? "These goals are the general ones from US food labels. Needs differ for children, teens, and during pregnancy or breastfeeding, so ask a doctor or dietitian what is right."
         : "These goals are the general ones from US food labels. Add your age, height and weight for your own."),
       h("section", { class: "stack" }, h("h2", {}, "In the cart"), all.length ? h("ul", { class: "rows" }, all.map(line)) : h("p", {}, "Nothing yet. Add what you plan to buy."),

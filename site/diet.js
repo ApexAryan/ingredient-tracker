@@ -11,6 +11,8 @@ const SHELLFISH = "shrimps?|prawns?|crabs?|crabmeat|lobsters?|crayfish|crawfish|
 // Words that look like something they are not. They are taken out before looking.
 const NOT_MILK = new RegExp(`\\b(?:${PLANTS})[- ]?(?:milk|cream|creamer|butter|yogurt|cheese)\\b|\\b(?:soymilk|almondmilk|oatmilk|coconutmilk|cashewmilk)\\b`
   + "|\\b(?:cocoa|shea|apple|pumpkin|cookie|mango|seed|kokum) butter\\b|\\bbutter (?:beans?|lettuce)\\b|\\bcream of (?:tartar|wheat|rice|coconut)\\b|\\bcream(?:ed)? corn\\b|\\bmilk thistle\\b|\\bnon[- ]?dairy\\b|\\bcream soda\\b|\\bbread (?:&|and|'?n'?) ?butters?\\b", "gi");
+/** Whether a name, category or label mentions meat, poultry or eggs, whose recalls USDA handles. */
+export const usdaFood = text => new RegExp(`\\b(?:${LAND_MEAT}|eggs?)\\b`, "i").test(text.replace(NOT_MEAT, " "));
 const NOT_MEAT = new RegExp(`\\b(?:vegan|vegetarian|veggie|meatless|plant[- ]based|imitation|meat[- ]free)\\s+(?:\\w+\\s+)?(?:${LAND_MEAT}|${FISH})\\b|\\bcoconut meat\\b|\\bduck sauce\\b|\\bturkey red\\b|\\bmeat (?:substitute|alternative|analogue)\\b`
   + "|\\boyster (?:mushrooms?|crackers?)\\b|\\bcrab ?apples?\\b", "gi");
 const NOT_FLOUR = /\b(?:rice|corn|maize|almond|oat|coconut|tapioca|cassava|potato|chick ?pea|garbanzo|garbanzo bean|bean|lentil|pea|sorghum|millet|soy|soya|buckwheat|quinoa|teff|amaranth|banana|plantain|arrowroot|peanut|nut|flax(?:seed)?|chestnut|masa|yam|green lentil|navy bean|fava bean)s? flours?\b/gi;

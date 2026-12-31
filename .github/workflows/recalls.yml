@@ -1,0 +1,42 @@
+# Checks FDA for food recalls every day and puts the result on the "recalls" branch, where the site reads it.
+# The branch holds one commit that is replaced each time. If a step fails, the last good result stays.
+name: recalls
+
+on:
+  schedule:
+    - cron: "17 11 * * *" # GitHub may start it late
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recalls
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75 # FDA asks for 30 seconds between pages, and at most 100 are read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the last result, so no page is read twice
+        run: |
+          mkdir last
+          if git fetch -q --depth 1 origin recalls; then
+            git show FETCH_HEAD:recalls.json > last/recalls.json
+          else
+            curl -fsS --compressed -o last/recalls.json https://apexaryan.github.io/ingredient-tracker/data/recalls/recalls.json
+          fi
+      - name: Check for recalls
+        run: python3 -m ingredient_tracker.recalls result last
+      - name: Save the result
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd result
+          git init -q -b recalls
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.json recalls.json
+          git commit -q -m "Recalls checked $(date -u +%F)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" recalls

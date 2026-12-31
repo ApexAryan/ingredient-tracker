@@ -1,7 +1,8 @@
 import { cartPage, needsPage } from "./cartpage.js";
 import { checked, find, item, numberOf, row as findRow, settings } from "./catalog.js";
 import { badge, get, h, joined, many, n } from "./dom.js";
-import { addButton, dietLine, healthPanel, needsPanel, swapPanel } from "./product.js";
+import { addButton, dietLine, healthPanel, needsPanel, recalls, swapPanel } from "./product.js";
+import { recallLine, recallsPage, recallStatus } from "./recalls.js";
 import { cart, needs } from "./store.js";
 import { day, diff, ingredientName, words } from "./text.js";
 
@@ -86,9 +87,9 @@ function results(found, s) {
   let picked = found, shown = 0, turn = 0;
   const line = async number => {
     // The ingredients are only needed to check them, so they are not loaded otherwise.
-    const p = needs().length ? await item(number) : await findRow(number), year = p.year ?? p.verified.slice(0, 4);
+    const [p, status] = await Promise.all([needs().length ? item(number) : findRow(number), recallStatus()]), year = p.year ?? p.verified.slice(0, 4);
     return h("li", { class: "with-grade" }, badge(p.grade), h("div", {}, h("a", { href: `#/product/${p.code}` }, p.name),
-      h("span", { class: "meta" }, [p.brand, p.weight, `label from ${year}`, (p.changed || p.changes !== undefined) && "ingredients changed"].filter(Boolean).join(" · ")), dietLine(checked(p, s))), addButton({ code: p.code }, "Add"));
+      h("span", { class: "meta" }, [p.brand, p.weight, `label from ${year}`, (p.changed || p.changes !== undefined) && "ingredients changed"].filter(Boolean).join(" · ")), recallLine(status, p), dietLine(checked(p, s))), addButton({ code: p.code }, "Add"));
   };
   const show = async () => {
     const mine = turn, next = await Promise.all(picked.slice(shown, shown + FOUND).map(line));
@@ -162,11 +163,11 @@ const pages = {
     const at = await numberOf(barcode);
     if (at === null) return pages.missing("We have no product with that barcode.");
     const s = await settings(), p = await item(at), changes = p.changes === undefined ? [] : (await get(`changes/${p.changes}`))[p.code];
-    const [health, swap, diet] = await Promise.all([healthPanel(p), swapPanel(p), needsPanel(p)]);
+    const [recalled, health, swap, diet] = await Promise.all([recalls(p), healthPanel(p), swapPanel(p), needsPanel(p)]);
     return [p.name, h("h1", {}, p.name),
       h("p", { class: "meta" }, [p.brand, p.owner, s.categories[p.category], p.weight, `Barcode ${p.code}`].filter(Boolean).join(" · ")),
       h("div", { class: "buttons" }, addButton({ code: p.code })),
-      diet,
+      recalled, diet,
       p.page && h("p", { class: "warn" }, `The brand’s SmartLabel page has a newer label, dated ${day(p.page[0])}. The grade uses USDA’s older one, so it may be out of date. `, h("a", { href: p.page[1] }, "See the SmartLabel page")),
       !p.page && p.verified < RECENT && h("p", { class: "warn" }, `USDA has no record of this label after ${p.verified.slice(0, 4)}, so today’s package and its grade may be different.`),
       health, swap,
@@ -205,6 +206,7 @@ const pages = {
       results(found, s)];
   },
 
+  recalls: recallsPage,
   cart: cartPage,
   needs: () => needsPage(),
 
@@ -226,6 +228,9 @@ const pages = {
       h("p", {}, "A swap is a product in the same category with a clearly better grade, whose name shares the most words. It never adds meat or fish to a food without it, and keeps claims like vegan or gluten free. We also built a more complex method, but it lost to this one in two blind tests, so we dropped it. Those were judged by AI too."),
       h("h2", {}, "Dietary needs and the grocery cart"),
       h("p", {}, "The dietary check looks for words in the ingredient list. It says “nothing found”, never “safe”, because labels can be old, cut off or wrong. Natural flavors are not flagged, even though their source is rarely listed. The cart compares what you add with US guidelines for your age, size and activity. Your answers stay in your browser."),
+      h("h2", {}, "Recalls"),
+      h("p", {}, "Every day a program reads FDA’s recall alerts and weekly recall reports, from 2024 on. A product is marked as recalled only when the notice gives its barcode. Many notices don’t, so for those we show the brand’s open recalls and ask you to compare. We tried matching by product name too, but only 82 of 100 matches were right in a test judged by AI, so we don’t use it."),
+      h("p", {}, "Most meat, poultry and egg recalls are missing, because USDA doesn’t let programs read its list. No warning here never means a product is safe."),
       h("h2", {}, "How changes are found"),
       h("p", {}, "A program splits each label into ingredients and ignores differences in capitals, punctuation, spelling and order. What’s left counts as a change."),
       h("h3", {}, "How often it is right"),

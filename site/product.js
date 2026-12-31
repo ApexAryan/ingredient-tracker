@@ -1,8 +1,9 @@
 // The health grade, highlighted label and swap on a product page.
 import { checked, settings, swaps } from "./catalog.js";
-import { needLabel, STATUS } from "./diet.js";
+import { needLabel, STATUS, usdaFood } from "./diet.js";
 import { badge, h, many } from "./dom.js";
 import { compare, explain, facts, highlight, matchWord, summary, unit } from "./health.js";
+import { recallPanel, recallStatus } from "./recalls.js";
 import { needs, put } from "./store.js";
 
 const NO_GRADE = {
@@ -93,6 +94,11 @@ export async function swapPanel(product) {
     others.length > 0 && h("details", {}, h("summary", {}, `${many(others.length, "other swap")}`), h("ul", { class: "rows" }, others.map(o =>
       h("li", { class: "with-grade" }, badge(o.product.grade), h("div", {}, link(o.product), h("span", { class: "meta" }, `${o.product.brand} · ${matchWord(o.closeness)}, ${o.closeness} of 100`), dietLine(o.diet)), addButton({ code: o.product.code }, "Add"))))),
     hidden, h("p", { class: "meta" }, "We can’t tell whether a product is still sold or near you."));
+}
+
+export async function recalls(product) {
+  const [s, status] = await Promise.all([settings(), recallStatus()]);
+  return recallPanel(status, { ...product, kind: s.categories[product.category] }, usdaFood(`${product.name} ${s.categories[product.category]} ${product.label ?? ""}`));
 }
 
 export async function needsPanel(product) {
