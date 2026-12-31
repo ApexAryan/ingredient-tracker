@@ -183,6 +183,7 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
 if __name__ == "__main__":
     pages = DATA / "smartlabel" / "changes.json"  # optional: see smartlabel.py
     with duckdb.connect(str(DATA / "warehouse.duckdb"), read_only=True) as db:
-        print(export(db, smartlabel=json.loads(pages.read_text(encoding="utf-8")) if pages.exists() else [], photos=load_photos()))
+        names = dict(db.sql("select barcode, product_name from dim_products").fetchall())
+        print(export(db, smartlabel=json.loads(pages.read_text(encoding="utf-8")) if pages.exists() else [], photos=load_photos(names)))
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"wrote {size / 1e6:.0f} MB to {OUT}")

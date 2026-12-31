@@ -4,10 +4,10 @@ import { badge, h } from "./dom.js";
 
 const PHOTOS = true, HOST = "https://images.openfoodfacts.org/images/products/";
 
-/** photo is "front_en.55" for Open Food Facts, or a full address for SmartLabel. size: 100, 200 or 400 pixels. */
+/** photo is "front_en.55" for Open Food Facts, or a full address for SmartLabel. size: 100, 200 or 400 pixels. Null if there is none that size. */
 export function photoUrl({ code, photo }, size) {
   if (!PHOTOS || !photo) return null;
-  if (photo.startsWith("https://")) return photo;
+  if (photo.startsWith("https://")) return size > 200 ? photo : null; // these come in one size, up to 8 MB, so never in lists
   const c = code.padStart(13, "0"); // the same folders as folder in ingredient_tracker/photos.py
   return `${HOST}${c.slice(0, 3)}/${c.slice(3, 6)}/${c.slice(6, 9)}/${c.slice(9)}/${photo}.${size}.jpg`;
 }

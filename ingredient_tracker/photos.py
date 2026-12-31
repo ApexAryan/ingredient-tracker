@@ -108,11 +108,20 @@ def smart_label() -> None:
             print(message, flush=True)
 
 
-def load() -> dict[str, str]:
-    """barcode -> "front_en.55" for Open Food Facts, or a full address for SmartLabel."""
+def alike(a: str | None, b: str | None) -> bool:
+    """True if two product names share a word. Endings are ignored, so "truffle" and "truffles" match."""
+    words = lambda name: {w[:5] for w in re.findall(r"[^\W\d_]{4,}", (name or "").lower())} - {"flavo", "organ", "natur", "origi"}
+    return bool(words(a) & words(b))
+
+
+def load(names: dict[str, str]) -> dict[str, str]:
+    """barcode -> "front_en.55" for Open Food Facts, or a full address for SmartLabel. names holds our product names.
+
+    Stores reuse barcodes of 8 digits or fewer for their own products, so for those the names must also be alike.
+    """
     out = {p["barcode"]: p["photo"] for p in read_lines(SMART) if (p["photo"] or "").startswith("https://")}
     if OPEN.exists():
-        out |= {b: name for b, (name, _) in json.loads(OPEN.read_text(encoding="utf-8")).items()}
+        out |= {b: photo for b, (photo, name) in json.loads(OPEN.read_text(encoding="utf-8")).items() if len(b) > 8 or alike(name, names.get(b))}
     return out
 
 

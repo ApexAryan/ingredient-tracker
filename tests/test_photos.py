@@ -28,7 +28,19 @@ def test_a_smartlabel_page():
 
 def test_open_food_facts_comes_first(monkeypatch, tmp_path):
     monkeypatch.setattr(photos, "OPEN", tmp_path / "o.json"); monkeypatch.setattr(photos, "SMART", tmp_path / "s.jsonl")
-    (tmp_path / "s.jsonl").write_text('{"barcode": "1", "photo": "https://a/1.jpg"}\n{"barcode": "2", "photo": "https://a/2.jpg"}\n{"barcode": "3", "photo": null}\n{"barcode": "4", "photo": "http://a/4.jpg"}\n')
-    assert photos.load() == {"1": "https://a/1.jpg", "2": "https://a/2.jpg"}
-    (tmp_path / "o.json").write_text('{"1": ["front_en.5", "One"]}')
-    assert photos.load() == {"1": "front_en.5", "2": "https://a/2.jpg"}
+    (tmp_path / "s.jsonl").write_text('{"barcode": "100000000001", "photo": "https://a/1.jpg"}\n{"barcode": "2", "photo": "https://a/2.jpg"}\n{"barcode": "3", "photo": null}\n{"barcode": "4", "photo": "http://a/4.jpg"}\n')
+    assert photos.load({}) == {"100000000001": "https://a/1.jpg", "2": "https://a/2.jpg"}
+    (tmp_path / "o.json").write_text('{"100000000001": ["front_en.5", "One"]}')
+    assert photos.load({}) == {"100000000001": "front_en.5", "2": "https://a/2.jpg"}
+
+
+def test_a_short_barcode_needs_a_matching_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(photos, "OPEN", tmp_path / "o.json"); monkeypatch.setattr(photos, "SMART", tmp_path / "none")
+    (tmp_path / "o.json").write_text('{"1072739": ["front_en.4", "Yogur sabores"], "3424005": ["front_en.5", "milk chocolates"], "100000000001": ["front_en.6", "Autre"]}')
+    names = {"1072739": "Jolly Rancher, Hard Candy", "3424005": "Milk Chocolate Bar", "100000000001": "Other"}
+    assert photos.load(names) == {"3424005": "front_en.5", "100000000001": "front_en.6"}
+
+
+def test_names_alike():
+    assert photos.alike("Chocolate Truffles", "truffle") and not photos.alike("Natural Flavored Soda", "Naturally flavored chips")
+    assert not photos.alike(None, "Soda") and not photos.alike("", "")

@@ -33,6 +33,6 @@
   <p>Data from <a href="https://fdc.nal.usda.gov/">USDA FoodData Central</a>, brands’ <a href="https://smartlabel.org/">SmartLabel</a> pages, <a href="https://open.fda.gov/">openFDA</a> and <a href="https://world.openfoodfacts.org/">Open Food Facts</a>. FDA has not checked or approved this site. General guidance, not allergy or medical advice: always read the package in your hand. <a href="https://github.com/ApexAryan/ingredient-tracker">Code on GitHub</a></p>
 </footer>
 <noscript><p class="wrap">This site needs JavaScript to search the labels.</p></noscript>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js" onerror="document.querySelector('#main p').textContent = 'Part of this page didn’t load. Reload to try again.'"></script>
 </body>
 </html>
