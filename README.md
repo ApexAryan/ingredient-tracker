@@ -1,7 +1,8 @@
 # Ingredient Tracker
 
 Grades how healthy US packaged foods are, finds a similar product that grades better, and shows what changed
-in their ingredients. A grocery cart adds up the nutrition for a day, week or month and says what is missing.
+in their ingredients. It checks FDA recalls every day, warns when a newer label lists an allergen, and has a barcode
+scanner. A grocery cart adds up the nutrition for a day, week or month and says what is missing.
 
 **[See the live site](https://apexaryan.github.io/ingredient-tracker/)**
 
@@ -15,6 +16,9 @@ in their ingredients. A grocery cart adds up the nutrition for a day, week or mo
 - **410,033** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
   87.3% for the Nutri-Score formula it is based on, judged by AI ([how it was tested](#health-grade))
 - **327,346** products with a healthier swap
+- **4,525** FDA recalls since 2024, checked daily. They name **617** of these products by barcode, 104 in a recall still open
+  (December 30, 2026)
+- **129,207** products with a photo
 
 ```mermaid
 flowchart LR
@@ -26,6 +30,8 @@ flowchart LR
   Parquet --> Snowflake[dbt on Snowflake<br>optional copy]
   DuckDB --> Site[Static website]
   SmartLabel[Brands' SmartLabel pages] --> Site
+  Photos[Open Food Facts photo links] --> Site
+  FDA[FDA recalls] --> Daily[GitHub Actions<br>daily check] --> Site
   Airflow[Airflow<br>checks weekly for a new release] -.-> Spark
   Airflow -.-> DuckDB
 ```
@@ -146,6 +152,56 @@ These run in the browser, and the answers never leave it.
 
 This is general guidance, not medical advice.
 
+## Food recalls
+
+`.github/workflows/recalls.yml` runs every day on GitHub, so no computer has to be on. It reads FDA's recall alerts and its
+weekly report (openFDA), compares their barcodes with every product, and saves the result on the `recalls` branch,
+where the site reads it. Warnings show on the product, in search, in the cart and on saved products, and a recalled product
+is never offered as a swap.
+
+- **By barcode only.** Many notices give none, so for those the site shows the brand's open recalls and asks the reader to
+  compare. Matching by name was tried, but only 82 of 100 matches were right when an AI judged them, below the bar of 90 set
+  beforehand. Details are in `labels/recalls/`.
+- **Most meat, poultry and egg recalls are missing.** USDA handles those and refuses programs. The site says so and links to
+  USDA's list.
+- **Never "safe".** The site only says that no recall was found, and when it last checked. After 3 days without a check it warns.
+- **Polite:** FDA asks for 30 seconds between pages, so each alert is read once, at that pace.
+
+`make recalls` runs the same check on this computer.
+
+## New allergens
+
+A label that newly lists one of the nine major US allergens is marked "Now lists milk", because the older label may have been
+incomplete. The words are in `site/allergens.js`, which Python and the site's dietary check both use.
+
+An AI judged 100 alerts it had not seen: **93 were right**. That was the fourth round, after the rules had been corrected three
+times, so it may be a little optimistic. No person checked them. Details are in `labels/allergens/`.
+
+## Photos
+
+```bash
+make photos   # reads the lists of photo links, about 2 hours
+make site
+```
+
+Photos are linked, not copied. Most come from [Open Food Facts](https://world.openfoodfacts.org/), taken by volunteers and shared
+under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/). Products without one use the brand's SmartLabel page, which
+this project's permission covers. Each product page names the source of its photo.
+
+When an AI looked at 50 random photos, 49 showed the right product. The wrong one had a 7-digit barcode. Stores reuse numbers
+that short, so those products now also need a matching name. SmartLabel's photos can be several MB each, so they show on product
+pages but not in lists.
+
+Setting `PHOTOS` to `false` in `site/photos.js` turns them all off.
+
+## Scanner, saved products and brands
+
+- **Scanner:** reads barcodes on the device with the browser's own reader, or with
+  [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT, in `site/vendor/`) where there is none. The picture never leaves it.
+- **My products:** saved in the browser, with new recalls and label changes marked since the last visit.
+- **Brands:** 20 or more products gets a brand a page. Two brands are only compared within one category, because a candy brand
+  would always lose to a vegetable brand.
+
 ## dbt models
 
 `make dbt` reads the Parquet tables and builds the tables the site will use, in a local DuckDB file
@@ -160,6 +216,8 @@ This is general guidance, not medical advice.
 | `mart_changes_by_year` | year a change was first seen |
 | `mart_health` | product, with its grade, the points behind it and its nutrition facts |
 | `mart_swaps` | healthier swap, up to 8 for each product |
+| `mart_brand_categories` | brand and category, with grades, changes and dyes, for brands with 20 or more products |
+| `mart_brands` | brand, added up from its categories |
 
 `mart_dye_removals` leaves a product out if its label might still name a dye. Labels that only say
 "artificial color" stay in, marked `unnamed_color_remains`.
@@ -193,8 +251,8 @@ make site        # write the site's data files from the dbt tables
 make site-open   # http://localhost:8770, on this computer only
 ```
 
-`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 490 MB
-to `site/data/`, split into about 24,500 small files so the browser loads only what a page needs. That folder is not in
+`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 500 MB
+to `site/data/`, split into about 25,000 small files so the browser loads only what a page needs. That folder is not in
 git, because it can always be rebuilt. Run `make site` again after new data is loaded, then
 `make site-publish` to update the live site on GitHub Pages.
 
@@ -230,7 +288,7 @@ The same dbt models run on Snowflake. Nothing else in the project depends on it.
 <details>
 <summary>dbt output from Snowflake before grades and swaps were added: all 37 steps passed (December 30, 2026)</summary>
 
-With grades and swaps there are 57 steps, and all pass. Lines that only say a step started are left out.
+With grades, swaps and brands there are 68 steps, and all pass. Lines that only say a step started are left out.
 
 ![dbt build on Snowflake, ending with PASS=37 WARN=0 ERROR=0](docs/snowflake-dbt.jpg)
 
@@ -245,7 +303,7 @@ To set it up yourself:
 4. Run `make dbt`, then `make snowflake`.
 
 `make snowflake` loads the Parquet tables, runs dbt with all its tests, then compares every value in
-the seven tables with the local copy. The few places where the two databases need different SQL are in
+the nine tables with the local copy. The few places where the two databases need different SQL are in
 `dbt/macros/databases.sql`.
 
 ## Things to know about the data
@@ -266,4 +324,5 @@ This is not allergy or medical advice. Always check the package.
 Built with help from Claude Code, an AI coding assistant.
 
 Sources: [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets/) and brands'
-[SmartLabel](https://smartlabel.org/) pages, used with permission
+[SmartLabel](https://smartlabel.org/) pages, used with permission. Recalls from FDA and [openFDA](https://open.fda.gov/), which
+have not checked or approved this project. Photos from [Open Food Facts](https://world.openfoodfacts.org/) volunteers.
