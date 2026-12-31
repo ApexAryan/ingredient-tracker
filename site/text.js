@@ -48,3 +48,34 @@ export function diff(before, after) {
   }
   return out;
 }
+
+/** Words to search for. The same rule as search_words in ingredient_tracker/catalog.py. */
+export const searchWords = (text, skip = []) => [...new Set(text.toLowerCase().replace(/['’]/g, "").normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g) ?? [])].filter(w => !skip.includes(w));
+
+/** The file that lists every word starting with these letters. */
+export const wordFile = word => word.slice(0, 3);
+
+/**
+ * Products that have every word, best first. files holds one { word: gaps } per search word.
+ * The last word may be unfinished, and "cookies" also finds "cookie".
+ */
+export function matches(terms, files) {
+  let found = null; // product number -> how many words matched only in part
+  terms.forEach((term, i) => {
+    const one = new Map(), single = term.length > 3 && term.endsWith("s") ? term.slice(0, -1) : term;
+    for (const [word, gaps] of Object.entries(files[i])) {
+      const whole = word === term || word === single || word === `${single}s`;
+      if (!whole && !(term.length > 2 && word.startsWith(term))) continue;
+      let at = 0;
+      for (const gap of gaps) {
+        at += gap;
+        if (found && !found.has(at)) continue;
+        one.set(at, Math.min(one.get(at) ?? 1, whole ? 0 : 1));
+      }
+    }
+    if (found) for (const [at, partial] of one) one.set(at, partial + found.get(at));
+    found = one;
+  });
+  return [...found ?? []].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([at]) => at);
+}

@@ -1,33 +1,15 @@
+import { cartPage, needsPage } from "./cartpage.js";
+import { checked, find, item, numberOf, row as findRow, settings } from "./catalog.js";
+import { badge, get, h, joined, many, n } from "./dom.js";
+import { addButton, dietLine, healthPanel, needsPanel, swapPanel } from "./product.js";
+import { cart, needs } from "./store.js";
 import { day, diff, ingredientName, words } from "./text.js";
 
 const main = document.querySelector("#main"), box = document.querySelector("#q");
-const PAGE = 40, RECENT = "2024-01-01";
-const EXAMPLE = "16000196131"; // shown on the home page when present, else the first dye removal
-const NOTABLE = ["RED 40", "YELLOW 5", "TITANIUM DIOXIDE", "HIGH FRUCTOSE CORN SYRUP", "PALM OIL", "SOYBEAN OIL",
-  "SUNFLOWER OIL", "TBHQ", "BHT", "CARRAGEENAN", "SUCRALOSE", "NATURAL FLAVOR"];
+const PAGE = 40, FOUND = 20, RECENT = "2024-01-01";
 
-let data;
-const cache = new Map();
-const get = path => {
-  if (!cache.has(path)) cache.set(path, fetch(`data/${path}.json`).then(r => {
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    return r.json();
-  }).catch(e => { cache.delete(path); throw e; }));
-  return cache.get(path);
-};
-
-/** Build an element. Label text always goes in as text, never as HTML. */
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v === true ? "" : v);
-  }
-  el.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
-  return el;
-}
-const n = x => x.toLocaleString("en-US");
-const many = (x, one) => `${n(x)} ${one}${x === 1 ? "" : "s"}`;
+let data; // the changed products, loaded only for the pages that list them
+const changed = async () => { data ??= await get("products"); return data; };
 
 // products.json stores each product as a list to keep the file small.
 const product = i => {
@@ -35,7 +17,6 @@ const product = i => {
   return { i, barcode, name, brand, category: data.categories[category], seen, verified, removed, added, count, smartlabel };
 };
 const ingredientLink = name => h("a", { href: `#/ingredient/${encodeURIComponent(name)}` }, ingredientName(name));
-const joined = items => items.flatMap((x, i) => i ? [", ", x] : [x]);
 
 function delta(removed, added) {
   const side = ([ids, more], cls, sign, word) => ids.length > 0 && h("span", { class: cls },
@@ -96,32 +77,63 @@ function changePanel(change, heading) {
     sides(change));
 }
 const heading = change => change.url ? `Newer label on the brand’s SmartLabel page, dated ${day(change.seen)}` : `New label first seen by USDA ${day(change.seen)}`;
-const history = async p => (await get(`changes/${Math.floor(p.i / data.perFile)}`))[p.barcode];
+/** Search results: FOUND at a time, because each one is looked up on its own. */
+function results(found, s) {
+  const ul = h("ul", { class: "rows" }), count = h("span", { class: "meta", "aria-live": "polite" });
+  const more = h("button", { type: "button", onclick: () => show().catch(console.error) }, "Show more");
+  const grade = h("select", { "aria-label": "Health grade" }, [["", "Any health grade"], ["A", "Grade A"], ["AB", "Grade A or B"], ["ABC", "Grade A, B or C"]].map(([v, t]) => h("option", { value: v }, t)));
+  const recent = h("input", { type: "checkbox" });
+  let picked = found, shown = 0, turn = 0;
+  const line = async number => {
+    // The ingredients are only needed to check them, so they are not loaded otherwise.
+    const p = needs().length ? await item(number) : await findRow(number), year = p.year ?? p.verified.slice(0, 4);
+    return h("li", { class: "with-grade" }, badge(p.grade), h("div", {}, h("a", { href: `#/product/${p.code}` }, p.name),
+      h("span", { class: "meta" }, [p.brand, p.weight, `label from ${year}`, (p.changed || p.changes !== undefined) && "ingredients changed"].filter(Boolean).join(" · ")), dietLine(checked(p, s))), addButton({ code: p.code }, "Add"));
+  };
+  const show = async () => {
+    const mine = turn, next = await Promise.all(picked.slice(shown, shown + FOUND).map(line));
+    if (mine !== turn) return;
+    ul.append(...next);
+    shown += next.length;
+    more.hidden = shown >= picked.length;
+  };
+  const apply = async () => {
+    const mine = ++turn, letters = grade.value && await get("grades.txt");
+    if (mine !== turn) return;
+    picked = found.filter(i => (!recent.checked || i < s.recent) && (!letters || grade.value.includes(letters[i])));
+    ul.replaceChildren(); shown = 0;
+    count.textContent = picked.length ? many(picked.length, "product") : "No products match.";
+    await show();
+  };
+  for (const input of [grade, recent]) input.addEventListener("change", () => apply().catch(console.error));
+  apply().catch(console.error);
+  return [found.length > 0 && h("div", { class: "filters" }, grade, h("label", {}, recent, "Has a label from 2024 or later"), count), found.length === 0 && h("p", {}, "No products match. Try fewer or shorter words."), ul, more];
+}
 
 const pages = {
   async home() {
-    const s = data.summary, dyes = await get("dyes");
-    const found = dyes.find(d => data.products[d[0]][0] === EXAMPLE) ?? dyes[0];
-    const p = product(found[0]), change = (await history(p)).changes.find(c => c.seen === found[1]);
-    const way = (href, count, title, text) => h("li", {}, h("a", { href }, h("strong", {}, n(count)), h("div", {}, h("b", {}, title), h("span", {}, text))));
+    const s = await settings(), way = (href, count, title, text) => h("li", {}, h("a", { href }, h("strong", {}, count), h("div", {}, h("b", {}, title), h("span", {}, text))));
+    const [code, seen] = s.example ?? [], at = code ? await numberOf(code) : null, p = at === null ? null : await item(at);
+    const change = p && (await get(`changes/${p.changes}`))[code].find(c => c.seen === seen);
     return [null,
       h("div", { class: "home" },
-        h("div", { class: "stack" }, h("h1", {}, "Same barcode, different ingredients."),
-          h("p", {}, `We compared the labels USDA keeps for ${n(s.tracked)} US grocery products${s.smartlabel ? `, plus ${n(s.smartlabel)} newer ones from brands’ SmartLabel pages,` : ""} and found the ones whose ingredient list changed. The newest label is from ${day(s.latest)}.`)),
+        h("div", { class: "stack" }, h("h1", {}, "What’s in it, and what’s better."),
+          h("p", {}, `Search ${n(s.tracked)} US grocery products. See a health grade with the ingredients behind it, a similar product that grades better, and how the label has changed.`),
+          h("p", { class: "buttons" }, h("a", { class: "button", href: "#/cart" }, "Build a grocery cart"), h("a", { class: "button", href: "#/needs" }, "Set dietary needs"))),
         h("ul", { class: "ways" },
-          way("#/dyes", s.dyes, "dropped artificial dyes", "Listed one like Red 40 before, and don’t now"),
-          way("#/organic", s.organic, "lost “organic”", "An ingredient is no longer listed as organic"),
-          way("#/newest", s.changed, "changed ingredients", "Something was added, removed or swapped"))),
-      h("section", { class: "stack" }, h("h2", {}, "One example"),
-        h("p", {}, h("a", { href: `#/product/${p.barcode}` }, p.name), ` by ${p.brand}`), changePanel(change, heading(change))),
+          way("#/dyes", n(s.dyes), "dropped artificial dyes", "Listed one like Red 40 before, and don’t now"),
+          way("#/organic", n(s.organic), "lost “organic”", "An ingredient is no longer listed as organic"),
+          way("#/newest", n(s.changed), "changed ingredients", "Something was added, removed or swapped"))),
+      change && h("section", { class: "stack" }, h("h2", {}, "Same barcode, different ingredients"),
+        h("p", {}, h("a", { href: `#/product/${p.code}` }, p.name), ` by ${p.brand}`), changePanel(change, heading(change))),
       h("section", { class: "facts" }, h("h2", {}, "Look up an ingredient"),
         h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Number of products"), h("th", { scope: "col" }, "Removed it"), h("th", { scope: "col" }, "Added it"))),
-          h("tbody", {}, NOTABLE.map(name => [name, data.ingredients.indexOf(name)]).filter(([, i]) => i >= 0).map(([name, i]) =>
-            h("tr", {}, h("th", { scope: "row" }, ingredientLink(name)), h("td", {}, n(data.uses[i][0])), h("td", {}, n(data.uses[i][1]))))))),
+          h("tbody", {}, s.notable.map(([name, removed, added]) => h("tr", {}, h("th", { scope: "row" }, ingredientLink(name)), h("td", {}, n(removed)), h("td", {}, n(added))))))),
     ];
   },
 
   async dyes() {
+    await changed();
     const entries = (await get("dyes")).map(([i, seen, unnamed, removed]) => ({ i, seen,
       detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `− ${removed.map(x => ingredientName(data.ingredients[x])).join(", ") || "Numbered dyes (see the label)"}`),
         unnamed && h("span", {}, "Still lists a color without naming it")) }));
@@ -131,6 +143,7 @@ const pages = {
   },
 
   async organic() {
+    await changed();
     const entries = (await get("organic")).map(([i, seen, names]) => ({ i, seen,
       detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `No longer organic: ${names.slice(0, 5).map(x => ingredientName(data.ingredients[x])).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`)) }));
     return ["Lost organic", h("h1", {}, "Lost “organic”"),
@@ -139,25 +152,33 @@ const pages = {
   },
 
   async newest() {
+    await changed();
     return ["Newest changes", h("h1", {}, "Newest changes"),
       h("p", {}, "Every product with an ingredient change or a lost “organic”, newest label first. About 1 in 5 may be only a wording difference, so check the two labels."),
       list(data.products.map((p, i) => ({ i, seen: p[4] })))];
   },
 
   async product(barcode) {
-    const i = data.products.findIndex(p => p[0] === barcode);
-    if (i < 0) return pages.missing("We have no ingredient change for that barcode.");
-    const p = product(i), { owner, weight, fdc, usda, page, changes } = await history(p);
+    const at = await numberOf(barcode);
+    if (at === null) return pages.missing("We have no product with that barcode.");
+    const s = await settings(), p = await item(at), changes = p.changes === undefined ? [] : (await get(`changes/${p.changes}`))[p.code];
+    const [health, swap, diet] = await Promise.all([healthPanel(p), swapPanel(p), needsPanel(p)]);
     return [p.name, h("h1", {}, p.name),
-      h("p", { class: "meta" }, [p.brand, owner?.toLowerCase() !== p.brand.toLowerCase() && owner, p.category, weight, `Barcode ${barcode}`].filter(Boolean).join(" · ")),
-      h("p", {}, `USDA’s newest record of this label is from ${day(usda)}. `, h("a", { href: `https://fdc.nal.usda.gov/food-details/${fdc}/ingredients` }, "See the USDA record")),
-      page && h("p", {}, `The brand’s SmartLabel page has a newer label, dated ${day(page[0])}. `, h("a", { href: page[1] }, "See the SmartLabel page")),
-      p.verified < RECENT && h("p", { class: "warn" }, `USDA has no record of this label after ${p.verified.slice(0, 4)}, so today’s package may be different.`),
-      h("p", { class: "meta" }, "Colored text in the labels marks every wording difference, even words that only moved. The Removed and Added lines show what changed."),
-      changes.map(c => changePanel(c, heading(c)))];
+      h("p", { class: "meta" }, [p.brand, p.owner, s.categories[p.category], p.weight, `Barcode ${p.code}`].filter(Boolean).join(" · ")),
+      h("div", { class: "buttons" }, addButton({ code: p.code })),
+      diet,
+      p.page && h("p", { class: "warn" }, `The brand’s SmartLabel page has a newer label, dated ${day(p.page[0])}. The grade uses USDA’s older one, so it may be out of date. `, h("a", { href: p.page[1] }, "See the SmartLabel page")),
+      !p.page && p.verified < RECENT && h("p", { class: "warn" }, `USDA has no record of this label after ${p.verified.slice(0, 4)}, so today’s package and its grade may be different.`),
+      health, swap,
+      h("section", { class: "stack" }, h("h2", {}, "How the label changed"),
+        h("p", {}, `USDA’s newest record of this label is from ${day(p.verified)}. `, h("a", { href: `https://fdc.nal.usda.gov/food-details/${p.fdc}/ingredients` }, "See the USDA record")),
+        changes.length ? h("p", { class: "meta" }, "Colored text in the labels marks every wording difference, even words that only moved. The Removed and Added lines show what changed.")
+          : h("p", {}, "We found no ingredient change in USDA’s records."),
+        changes.map(c => changePanel(c, heading(c))))];
   },
 
   async ingredient(name) {
+    await changed();
     const i = data.ingredients.indexOf(name);
     if (i < 0) return pages.missing("No product in our data added or removed that ingredient.");
     const found = (await get(`ingredients/${i % data.ingredientFiles}`))[i];
@@ -176,28 +197,38 @@ const pages = {
 
   async search(query) {
     const terms = words(query);
-    if (!terms.length) return pages.newest();
-    index ??= data.products.map(p => `${p[1]} ${p[2]} ${p[0]}`.toLowerCase());
-    const has = text => terms.every(t => text.includes(t));
-    const hits = [];
-    index.forEach((text, i) => { if (has(text)) hits.push({ i, seen: data.products[i][4] }); });
-    const names = data.ingredients.map((name, i) => [name, data.uses[i][0] + data.uses[i][1]]).filter(([name]) => has(name.toLowerCase()))
-      .sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (!terms.length) return pages.home();
+    const [s, found, known] = await Promise.all([settings(), find(query), get("names")]);
+    const names = known.filter(([name]) => terms.every(t => name.toLowerCase().includes(t))).slice(0, 6);
     return [`Search: ${query}`, h("h1", {}, `“${query}”`),
-      names.length > 0 && h("p", {}, "Ingredients: ", joined(names.map(([name]) => ingredientLink(name)))),
-      list(hits, { empty: "No changed products match. We only list products whose ingredients changed." })];
+      names.length > 0 && h("p", {}, "Label changes by ingredient: ", joined(names.map(([name]) => ingredientLink(name)))),
+      results(found, s)];
   },
 
+  cart: cartPage,
+  needs: () => needsPage(),
+
   async about() {
-    const s = data.summary;
+    const s = await settings();
     return ["About", h("div", { class: "about" }, h("h1", {}, "About this site"),
       h("h2", {}, "Where the labels come from"),
       h("p", {}, "Food companies send their labels to USDA’s public FoodData Central database. It keeps older versions, so two labels for the same barcode can be compared."),
-      h("p", {}, `This site covers ${n(s.tracked)} products sold in the United States. It lists the ${n(s.changed)} with at least one ingredient change, and those that lost the word organic.`),
+      h("p", {}, `This site covers ${n(s.tracked)} products sold in the United States. ${n(s.changed)} of them have at least one ingredient change.`),
       s.smartlabel > 0 && h("p", {}, `USDA has little recent data for many brands. For ${n(s.smartlabel)} products we also use a newer label from the brand’s own SmartLabel page, with permission. ${n(s.smartlabelChanged)} of those show an ingredient change. They are always marked, with a link to the page.`),
+      h("h2", {}, "How the health grade works"),
+      h("p", {}, "The grade starts from the published 2023 Nutri-Score formula. Calories, sugar, saturated fat and salt count against a food. Fiber, protein, and fruit, vegetables or beans count for it. It is our own calculation, not an official Nutri-Score, and no brand or agency has approved it."),
+      h("p", {}, "We made four changes: points rise gradually instead of in jumps, sugar from plain fruit and milk counts half, whole grains count for a food, and a few additives count a little against it."),
+      h("p", {}, `${n(s.graded)} products have a grade. The rest lack nutrition facts, have facts that don’t add up, or are things like alcohol and supplements.`),
+      h("h3", {}, "How it was tested"),
+      h("p", {}, "We compared it with the original formula on 200 pairs of similar foods set aside for testing. In the 138 pairs with a clear answer, the original picked the healthier food 87% of the time and ours 92%. An AI decided which food was healthier, using rules based on US guidelines written beforehand. No person checked them, and the AI had read the pairs before it designed our changes, so the real gap may be smaller."),
+      h("p", {}, "As a second check, it was compared with FDA’s rule for calling a food “healthy”. Ours agreed slightly more often (92.0 against 90.4 of 100)."),
+      h("h2", {}, "How swaps are chosen"),
+      h("p", {}, "A swap is a product in the same category with a clearly better grade, whose name shares the most words. It never adds meat or fish to a food without it, and keeps claims like vegan or gluten free. We also built a more complex method, but it lost to this one in two blind tests, so we dropped it. Those were judged by AI too."),
+      h("h2", {}, "Dietary needs and the grocery cart"),
+      h("p", {}, "The dietary check looks for words in the ingredient list. It says “nothing found”, never “safe”, because labels can be old, cut off or wrong. Natural flavors are not flagged, even though their source is rarely listed. The cart compares what you add with US guidelines for your age, size and activity. Your answers stay in your browser."),
       h("h2", {}, "How changes are found"),
       h("p", {}, "A program splits each label into ingredients and ignores differences in capitals, punctuation, spelling and order. What’s left counts as a change."),
-      h("h2", {}, "How often it is right"),
+      h("h3", {}, "How often it is right"),
       h("p", {}, "On 200 changes set aside for testing, about 8 in 10 of those it flagged were real, and it caught 97% of the real ones. Those 200 were USDA labels checked by AI, not by a person. SmartLabel changes were not part of that test and may be right less often. The before and after labels are always shown so you can judge."),
       h("h2", {}, "Limits"),
       h("ul", {},
@@ -205,14 +236,15 @@ const pages = {
         h("li", {}, "Many products have no recent record. Each product page shows the date of the newest one."),
         h("li", {}, "Companies sometimes reuse a barcode for a different product."),
         h("li", {}, "Label text can contain typing mistakes made before it reached USDA."),
-        h("li", {}, "This is not allergy or medical advice. Always read the package.")))];
+        h("li", {}, "The share of fruit, vegetables and whole grains is estimated from the order of the ingredients."),
+        h("li", {}, "This is general guidance, not allergy or medical advice. Always read the package.")))];
   },
 
   async missing(text = "That page doesn’t exist.") {
     return ["Not found", h("h1", {}, "Nothing here"), h("p", {}, text), h("p", {}, h("a", { href: "#/" }, "Go to the home page"))];
   },
 };
-let index, visit = 0;
+let visit = 0;
 
 async function show(event) {
   const id = ++visit;
@@ -226,7 +258,6 @@ async function show(event) {
     if (a.hash === `#/${page}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   try {
-    data ??= await get("products");
     const [title, ...content] = await (Object.hasOwn(pages, page) ? pages[page](arg) : pages.missing());
     if (id !== visit) return; // a newer page was opened while this one loaded
     document.title = title ? `${title} | Ingredient Tracker` : "Ingredient Tracker";
@@ -248,5 +279,11 @@ const search = () => {
 };
 box.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 250); });
 document.querySelector("#search").addEventListener("submit", e => { e.preventDefault(); search(); });
+const cartCount = () => {
+  const count = cart().length, link = document.querySelector("#cart-link");
+  link.textContent = count ? `Cart (${count})` : "Cart";
+};
+addEventListener("cart", cartCount);
+cartCount();
 addEventListener("hashchange", show);
 show();

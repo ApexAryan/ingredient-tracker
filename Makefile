@@ -15,7 +15,7 @@ all:      ; $(RUN) sh -c "python -m ingredient_tracker all && dbt build && pytho
 dbt:      ; $(RUN) dbt build
 smoke:    ; $(RUN) python tests/smoke.py
 
-site-test: ; node --test tests/site.test.mjs
+site-test: ; node --test tests/*.test.mjs
 site:      ; $(RUN) python -m ingredient_tracker.site
 site-publish: ; ./publish_site.sh
 smartlabel: ; $(RUN) sh -c "python -m ingredient_tracker.smartlabel collect && python -m ingredient_tracker.smartlabel compare"

@@ -4,11 +4,13 @@ Needs no download, so it can run on every push. It uses a temporary folder and n
 touches the real data.
 """
 import csv
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import zipfile
+from itertools import accumulate
 from pathlib import Path
 
 import duckdb
@@ -83,6 +85,11 @@ def main() -> None:
         }
         site = export(db, Path(tmp) / "site")
         got["on the site"] = [site["changed"], site["dyes"], site["organic"]]
+        load = lambda path: json.loads((Path(tmp) / "site" / path).read_text(encoding="utf-8"))
+        items, at = load("items/0.json"), list(accumulate(load("words/can.json")["candy"]))
+        got["search for candy"] = sorted(items[i]["name"] for i in at)
+        got["its swap"] = [items[s[0]]["name"] for i in at for s in items[i].get("swaps", [])]
+        got["found by barcode"] = items[load("codes/222.json")["222222"]]["name"]
         # A newer SmartLabel label that brings a dye back takes the product off the dye-free list.
         candy = db.sql("select barcode, current_ingredients from dim_products where product_name = 'Candy'").fetchall()[0]
         page = {"barcode": candy[0], "date": "2026-12-01", "url": "https://example.com", "kind": "change", "is_real": True, "added": ["RED 40"],
@@ -92,7 +99,8 @@ def main() -> None:
         db.close()
     want = {"products": 6, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
             "grades": {"Fruit Rings": "D", "Candy": "E", "Gummies": "missing", "Granola": "A", "Water": "A", "Fruit Candy": "C"}, "swaps": [("Candy", "Fruit Candy")],
-            "on the site": [2, 1, 1], "with SmartLabel": [2, 0, 1, "2026-12-01"]}
+            "on the site": [2, 1, 1], "search for candy": ["Candy", "Fruit Candy"], "its swap": ["Fruit Candy"], "found by barcode": "Candy",
+            "with SmartLabel": [2, 0, 1, "2026-12-01"]}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")
     print("smoke test passed")

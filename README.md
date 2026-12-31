@@ -1,7 +1,7 @@
 # Ingredient Tracker
 
-Finds what changed in the ingredients of US packaged foods, by comparing every version of a label that
-USDA keeps for the same barcode.
+Grades how healthy US packaged foods are, finds a similar product that grades better, and shows what changed
+in their ingredients. A grocery cart adds up the nutrition for a day, week or month and says what is missing.
 
 **[See the live site](https://apexaryan.github.io/ingredient-tracker/)**
 
@@ -12,11 +12,16 @@ USDA keeps for the same barcode.
 - **964** products that listed a numbered dye such as Red 40 before and don't now (812 from USDA data alone)
 - **81.5%** precision and **97.4%** recall on 200 held-out USDA changes, labeled by AI
   ([how it was measured](#measuring-accuracy))
+- **410,033** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
+  87.3% for the Nutri-Score formula it is based on, judged by AI ([how it was tested](#health-grade))
+- **327,346** products with a healthier swap
 
 ```mermaid
 flowchart LR
   USDA[USDA releases] --> Spark[PySpark<br>clean, build history, compare labels]
   Spark --> Parquet[(Parquet)]
+  Parquet --> Grades[Python<br>health grades and swaps]
+  Grades --> Parquet
   Parquet --> DuckDB[dbt on DuckDB]
   Parquet --> Snowflake[dbt on Snowflake<br>optional copy]
   DuckDB --> Site[Static website]
@@ -47,6 +52,9 @@ make site-open
 | `bronze` | `data/bronze/` | Converts to Parquet; fails if the row count differs from the CSV |
 | `history` | `data/silver/` | Builds the tables below, then checks them |
 | `changes` | `data/silver/ingredient_changes` | Parses each list and compares it with the one before |
+| `nutrition` | `data/silver/nutrition` | Reads the nutrition facts and marks ones that are missing or can't be right |
+| `health` | `data/silver/health` | Grades each product from A to E, with the points behind it |
+| `swaps` | `data/silver/swaps` | Finds up to 8 healthier products close to each one |
 
 - **`products`**: one row per barcode, with its latest details and `last_verified` date
 - **`ingredient_versions`**: one row per period an ingredient list was in effect
@@ -93,6 +101,51 @@ new sample is needed.
 python3 -m ingredient_tracker.evaluate final
 ```
 
+## Health grade
+
+The grade starts from the published 2023 Nutri-Score formula: calories, sugar, saturated fat and salt count
+against a food, and fiber, protein, and fruit, vegetables or beans count for it. It is this project's own
+calculation, not an official Nutri-Score. Four things were changed:
+
+- Points rise gradually instead of in jumps
+- Sugar from plain fruit and milk counts half
+- Whole grains count for a food
+- A few additives, such as artificial dyes, count a little against it
+
+The changes were only kept if they did better on 200 held-out pairs of similar foods. An AI decided which food in
+each pair was healthier, from rules based on US guidelines, before any grade was compared.
+
+| Test | Nutri-Score formula | This grade |
+|---|---|---|
+| Picked the healthier food (138 pairs with a clear answer) | 87.3% | **92.0%** |
+| Agreement with FDA's rule for "healthy", out of 100 (28,877 products) | 90.4 | **92.0** |
+
+This grade was right on 11 pairs the formula got wrong, and wrong on 1 it got right (p = 0.006).
+
+**Limits:** no person checked the pairs, and the AI had read them before it designed the changes. The share of fruit,
+vegetables and whole grains is estimated from the order of the ingredients. Details are in `labels/health/`.
+
+## Healthier swaps
+
+A swap comes from the same category, has a clearly better grade, and shares the most words in its name. It never adds
+meat or fish to a food that has none, and keeps claims such as "vegan" or "gluten free".
+
+A more complex method that weighed names, ingredients and nutrition was built first. It lost two blind tests of 150
+products each (22 to 40, then 21 to 43), so the simple one is used. An AI judged both tests. The rules above were added
+later and were not tested that way. Details are in `labels/swaps/`.
+
+## Dietary needs and the grocery cart
+
+These run in the browser, and the answers never leave it.
+
+- **Dietary check:** looks for words in the ingredient list, for diets such as vegan or halal and the nine major US
+  allergens. It says "Conflicts", "Unclear" or "Nothing found", never "safe".
+- **Cart:** estimates needs from age, size and activity (Mifflin-St Jeor formula and US guidelines), then multiplies by
+  people and days. It names the biggest gaps and suggests foods that fill them without breaking a diet or pushing
+  something else too high.
+
+This is general guidance, not medical advice.
+
 ## dbt models
 
 `make dbt` reads the Parquet tables and builds the tables the site will use, in a local DuckDB file
@@ -105,6 +158,8 @@ python3 -m ingredient_tracker.evaluate final
 | `fct_change_items` | ingredient added, removed or no longer organic |
 | `mart_dye_removals` | product that named a numbered dye before and names none now |
 | `mart_changes_by_year` | year a change was first seen |
+| `mart_health` | product, with its grade, the points behind it and its nutrition facts |
+| `mart_swaps` | healthier swap, up to 8 for each product |
 
 `mart_dye_removals` leaves a product out if its label might still name a dye. Labels that only say
 "artificial color" stay in, marked `unnamed_color_remains`.
@@ -124,7 +179,7 @@ computer. Stop it with `make airflow-stop`.
 Every Monday the pipeline checks USDA's download page. USDA publishes about twice a year, so most
 weeks the first step finds nothing and the rest are skipped. When a new release appears, it runs:
 
-`check → download → bronze → history → changes → dbt_build → report → finish`
+`check → download → bronze → history → changes → nutrition → health → swaps → dbt_build → report → finish`
 
 - A release only counts as done after `finish`, so a run that fails is tried again the next week.
 - To rebuild with nothing new, for example after changing the parser, trigger it with `force` on.
@@ -138,8 +193,8 @@ make site        # write the site's data files from the dbt tables
 make site-open   # http://localhost:8770, on this computer only
 ```
 
-`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 76 MB
-to `site/data/`, split into small files that the browser loads only when needed. That folder is not in
+`site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 490 MB
+to `site/data/`, split into about 24,500 small files so the browser loads only what a page needs. That folder is not in
 git, because it can always be rebuilt. Run `make site` again after new data is loaded, then
 `make site-publish` to update the live site on GitHub Pages.
 
@@ -170,12 +225,12 @@ make site
 
 The same dbt models run on Snowflake. Nothing else in the project depends on it.
 
-![The five tables and three views dbt built, listed in Snowflake](docs/snowflake-tables.png)
+![The first five tables and three views dbt built, listed in Snowflake](docs/snowflake-tables.png)
 
 <details>
-<summary>dbt output from Snowflake: all 37 steps passed in 8 seconds (December 30, 2026)</summary>
+<summary>dbt output from Snowflake before grades and swaps were added: all 37 steps passed (December 30, 2026)</summary>
 
-Lines that only say a step started are left out.
+With grades and swaps there are 57 steps, and all pass. Lines that only say a step started are left out.
 
 ![dbt build on Snowflake, ending with PASS=37 WARN=0 ERROR=0](docs/snowflake-dbt.jpg)
 
@@ -190,7 +245,7 @@ To set it up yourself:
 4. Run `make dbt`, then `make snowflake`.
 
 `make snowflake` loads the Parquet tables, runs dbt with all its tests, then compares every value in
-the five tables with the local copy. The few places where the two databases need different SQL are in
+the seven tables with the local copy. The few places where the two databases need different SQL are in
 `dbt/macros/databases.sql`.
 
 ## Things to know about the data
@@ -204,7 +259,7 @@ the five tables with the local copy. The few places where the two databases need
 - A text change can be only formatting, such as capital letters.
 - Blank ingredient lists are skipped, because missing data is not a change.
 
-This is not allergy advice. Always check the package.
+This is not allergy or medical advice. Always check the package.
 
 ## How it was built
 

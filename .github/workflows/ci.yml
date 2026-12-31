@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: node --test tests/site.test.mjs
+      - run: node --test tests/*.test.mjs
 
   test:
     runs-on: ubuntu-latest

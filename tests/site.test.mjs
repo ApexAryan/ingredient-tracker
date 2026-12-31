@@ -1,4 +1,4 @@
-// Run with: node --test tests/site.test.mjs
+// Run with: node --test tests/*.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { day, diff, ingredientName } from "../site/text.js";
