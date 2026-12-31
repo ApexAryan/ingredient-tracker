@@ -54,8 +54,8 @@ check() {
   if [ "$1" = daily ] && python3 -c 'import json, sys
 from datetime import datetime, timezone
 read = datetime.fromisoformat(json.load(open("last/alerts.json"))["checked"])
-sys.exit((datetime.now(timezone.utc) - read).total_seconds() > 20 * 3600)'; then
-    echo "The alerts were read less than 20 hours ago, so there is nothing to do."
+sys.exit((datetime.now(timezone.utc) - read).total_seconds() > 8 * 3600)'; then
+    echo "The alerts were read less than 8 hours ago, so there is nothing to do."
     return
   fi
   python3 -m ingredient_tracker.recalls result last
