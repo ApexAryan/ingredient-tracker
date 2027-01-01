@@ -1,6 +1,6 @@
 RUN = docker compose run --rm spark
 
-.PHONY: build test download bronze records history changes nutrition health swaps report all update dbt guard smoke airflow airflow-stop test-dag state site site-publish smartlabel site-open site-test recalls recalls-publish photos snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
+.PHONY: build test download bronze records history changes nutrition health swaps report all update dbt guard smoke airflow airflow-stop test-dag state search-test site site-publish smartlabel site-open site-test recalls recalls-publish photos snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
 build:    ; docker compose build
 test:     ; $(RUN) python -m pytest -q
 download: ; $(RUN) python -m ingredient_tracker download
@@ -21,6 +21,7 @@ guard:     ; $(RUN) python -m ingredient_tracker.guard
 state:     ; ./state.sh get
 
 site-test: ; node --test tests/*.test.mjs
+search-test: ; $(RUN) python -c "import duckdb, json; json.dump([b for b, in duckdb.sql(\"select barcode from read_parquet('data/silver/products/*.parquet') where food_service\").fetchall()], open('data/food_service.json', 'w'))" && node tests/search/run.mjs -v
 site:      ; $(RUN) python -m ingredient_tracker.site
 site-publish: ; ./publish_site.sh
 smartlabel: ; $(RUN) sh -c "python -m ingredient_tracker.smartlabel collect && python -m ingredient_tracker.smartlabel compare"

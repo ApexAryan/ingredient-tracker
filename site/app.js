@@ -1,6 +1,6 @@
 import { brandLink, brandPage, brandsPage } from "./brands.js";
 import { cartPage, needsPage } from "./cartpage.js";
-import { checked, find, item, numberOf, row as findRow, settings } from "./catalog.js";
+import { checked, find, isRecent, item, numberOf, row as findRow, settings } from "./catalog.js";
 import { ALLERGENS, allergenLabel } from "./diet.js";
 import { get, h, joined, many, n } from "./dom.js";
 import { minePage, newCount, saveButton } from "./mine.js";
@@ -112,7 +112,7 @@ function results(found, s) {
   const apply = async () => {
     const mine = ++turn, letters = grade.value && await get("grades.txt");
     if (mine !== turn) return;
-    picked = found.filter(i => (!recent.checked || i < s.recent) && (!letters || grade.value.includes(letters[i])));
+    picked = found.filter(i => (!recent.checked || isRecent(i, s)) && (!letters || grade.value.includes(letters[i])));
     ul.replaceChildren(); shown = 0;
     count.textContent = picked.length ? many(picked.length, "product") : "No products match.";
     await show();
@@ -238,9 +238,10 @@ const pages = {
   async search(query) {
     const terms = words(query);
     if (!terms.length) return pages.home();
-    const [s, found, known] = await Promise.all([settings(), find(query), get("names")]);
+    const [s, { found, used }, known] = await Promise.all([settings(), find(query), get("names")]);
     const names = known.filter(([name]) => terms.every(t => name.toLowerCase().includes(t))).slice(0, 6);
-    return [`Search: ${query}`, h("h1", {}, `“${query}”`),
+    return [`Search: ${query}`, h("h1", {}, `“${query.replace(/^"|"$/g, "")}”`),
+      used && h("p", { class: "note" }, "Showing results for ", h("b", {}, used), ". ", h("a", { href: `#/search/${encodeURIComponent(`"${query}"`)}` }, `Search for “${query}” instead`)),
       names.length > 0 && h("p", {}, "Label changes by ingredient: ", joined(names.map(([name]) => ingredientLink(name)))),
       results(found, s)];
   },

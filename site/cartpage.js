@@ -118,7 +118,7 @@ function adder() {
     if (text.length < 2) return out.replaceChildren();
     const s = await settings(), words = text.toLowerCase().split(/\s+/);
     const plain = (await get("basics")).filter(b => words.every(w => b.name.toLowerCase().includes(w.replace(/s$/, "")))).slice(0, 3);
-    const status = await recallStatus(), products = await Promise.all((await find(text)).slice(0, 8).map(item));
+    const status = await recallStatus(), products = await Promise.all((await find(text)).found.slice(0, 8).map(item));
     if (mine !== turn) return;
     const add = entry => h("button", { type: "button", class: "small", onclick: () => { store.put(entry); input.value = ""; out.replaceChildren(); input.focus(); } }, "Add");
     out.replaceChildren(...plain.map(b => h("li", { class: "with-grade" }, thumb(b), h("div", {}, h("b", {}, b.name), h("span", { class: "meta" }, `Basic food · ${b.package}`), dietLine(basicDiet(b))), add({ basic: b.name }))),

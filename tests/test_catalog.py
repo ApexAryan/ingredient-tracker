@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from ingredient_tracker.basics import BASICS
-from ingredient_tracker.catalog import SKIP, gaps, search_words, short, write_all
+from ingredient_tracker.catalog import SKIP, gaps, search_words, short, vocabulary, write_all
 from ingredient_tracker.health import ADDITIVES
 
 
@@ -37,3 +37,8 @@ def test_every_additive_is_explained_on_the_site():
 
 def test_basic_foods_are_unique_and_usable():
     assert len({b[0] for b in BASICS}) == len(BASICS) and all(grams >= daily / 2 > 0 for _, _, _, grams, _, daily in BASICS) and "the" in SKIP
+
+
+def test_typos_in_product_names_are_not_suggested():
+    counts = {"yogurt": 9000, "yougurt": 6, "penut": 2, "zevia": 3, "peanut": 8000, "granola": 900, "granolas": 7, "yogurts": 8, "40": 50, "oz": 900}
+    assert vocabulary(counts, {"zevia"}) == {"yogurt": 9000, "zevia": 3, "peanut": 8000, "granola": 900, "granolas": 7, "yogurts": 8}

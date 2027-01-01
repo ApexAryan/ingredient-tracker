@@ -1,0 +1,61 @@
+set	kind	query	good	bad
+tune	generic	mac and cheese	\bmac(aroni)?\b.*chee|chee.*\bmac(aroni)?\b	bites|soup|pizza|burger|seasoning|kit
+tune	generic	peanut butter	peanut butter	cook|cup|cracker|bar\b|cereal|candy|chip|ice cream|pretzel|sandwich|jelly|kit|chocolate|granola|muffin|cake|brownie|pie|filled|protein|oat|bites|dog
+tune	generic	greek yogurt	greek.*yogurt	bar\b|dip|dressing|pretzel|cereal|coated|covered|granola|frozen|ranch
+tune	generic	whole wheat bread	(whole wheat|100% wheat).*bread|bread.*whole wheat	crumb|flour|mix|stick|dough
+tune	generic	orange juice	orange juice	cake|candy|gum|bar\b|marinade|drink|mandarin|soda|beverage|cocktail|sauce
+tune	generic	chicken noodle soup	chicken.*noodle.*soup|soup.*chicken.*noodle	kit
+tune	generic	tomato sauce	tomato sauce	beans|sardine|mackerel|pasta in|meatball|ravioli|spaghetti|fish|squid|with pasta|tuna|pizza|herring
+tune	generic	ranch dressing	ranch.*dressing|dressing.*ranch	salad kit|chip|mix|kit|wrap|dip
+tune	generic	tortilla chips	tortilla chips	soup|kit|dip|crusted|salsa &
+tune	generic	vanilla ice cream	vanilla.*ice cream|ice cream.*vanilla	cone|sandwich|topping|bar|coffee|cake|syrup|cookie
+tune	generic	almond milk	almond ?milk	chocolate bar|candy|creamer|yogurt|frozen|bar\b|cheese|ice cream|dessert|milk chocolate|cereal
+tune	generic	black beans	black beans?	soup|burger|chip|rice|dip|salsa|brownie|corn|sauce|kit|burrito|garlic|patt
+tune	generic	white rice	white rice|rice.*white	cake|cracker|vinegar|flour|noodle|wine|chip|seaweed|syrup|with|kit|&
+tune	generic	olive oil	olive oil	mayo|tuna|sardine|cracker|chip|spread|dress|popcorn|anchov|tomato|pepper|artichoke|hummus|crisps|blend|&|bread|oyster|mackerel|in olive
+tune	generic	frozen pizza	pizza	sauce|crust|dough|roll|bagel|bites|kit|snack|seasoning|cheese blend|topping
+tune	generic	chocolate chip cookies	chocolate chip.*cookie|cookie.*chocolate chip	dough|mix|ice cream|cereal|bar\b|cream|sandwich|milk
+tune	generic	potato chips	potato chips	dip|sweet potato|bar\b|chocolate|candy|cookie
+tune	generic	string cheese	string cheese|string.*mozzarella	bean|green
+tune	generic	hot sauce	hot sauce	chip|wing|ketchup|mayo|sardine|nut|pickle|sausage|jerky|tuna|dog|ranch
+tune	generic	protein bar	protein.*bar\b|bar\b.*protein	mix|powder|cereal|shake|bites|cookie
+tune	exact	cheerios	cheerios	bar\b|snack|treat|yogurt
+tune	exact	honey nut cheerios	honey nut cheerios	bar\b|treat
+tune	exact	oreo	oreo.*cookie|cookie.*oreo|^oreo	ice cream|cake|brownie|mix|pudding|cone|bar\b|candy|churro|dessert|frozen|pie|cereal|donut|cheesecake|cups|cheese|pieces|crumb|yogurt
+tune	exact	coca cola	coca.?cola|^coke	candy|gum|lip|cake|bbq|diet|zero
+tune	exact	diet coke	diet coke	candy|gum
+tune	exact	doritos nacho cheese	doritos.*nacho|nacho.*doritos|nacho cheese.*tortilla chips	dip|taco|kit|sauce|shell
+tune	exact	heinz ketchup	ketchup	beans|chip|mayo|mix
+tune	exact	kraft mac and cheese	mac(aroni)?.*chee|dinner	pizza|sauce
+tune	exact	nutella	nutella|hazelnut spread	cookie|biscuit|muffin|snack|&|donut|ice cream
+tune	exact	pop tarts strawberry	strawberry.*(toaster|pop.?tart)|(toaster|pop.?tart).*strawberry	cereal|bites|ice cream
+tune	exact	ritz crackers	ritz|cracker	cheese|peanut|bits|sandwich|kit|cookie
+tune	exact	campbells tomato soup	tomato.*soup|soup.*tomato	noodle|beef|chicken|vegetable|rice
+tune	typo	cherios	cheerios	bar\b|treat
+tune	typo	penut butter	peanut butter	cook|cup|cracker|bar\b|cereal|candy|chip|ice cream|pretzel|sandwich|jelly|kit|chocolate|granola|muffin|cake|brownie|pie|filled|protein|oat|bites|dog
+tune	typo	yougurt	yogurt	covered|coated|pretzel|bar\b|raisin|dress|dip|mix|melts
+tune	typo	dorritos	doritos	dip
+tune	typo	mayonaise	mayonnaise|\bmayo\b	tuna|salad|kit
+tune	typo	brocoli	broccoli	cheese|soup|chicken|beef|rice|pasta|quiche|cheddar|kit
+tune	typo	tortila chips	tortilla chips	soup|kit|dip|crusted|salsa &
+tune	typo	chocolte milk	chocolate.*milk|milk.*chocolate	bar\b|candy|candies|almond|coconut|egg|bunny|covered|mix|cookie|truffle|powder|cereal|pretzel|peanut|milk chocolate|raisin|caramel|syrup
+test	generic	strawberry jam	strawberr.*(jam|preserve|spread)|(jam|preserve|spread).*strawberr	cookie|cake|bar\b|yogurt|pastr|biscuit|filled|donut|roll|sandwich|cream
+test	generic	ground beef	(ground|beef).*(beef|ground)	kit|taco|sauce|soup|pizza|seasoning|burrito|macaroni|jerky|lasagna|dinner|pasta
+test	generic	green tea	green tea	mochi|ice cream|chocolate|cookie|cake|candy|gum|mint|latte|cereal|bar\b|wafer|biscuit|kit ?kat
+test	generic	canned tuna	tuna	salad|kit|cat|cracker|casserole|helper|sushi|roll|pasta|burger|steak|poke|noodle
+test	generic	maple syrup	maple syrup|syrup.*maple	bacon|sausage|waffle|pancake|cookie|candy|oat|granola|ham|almond|bar\b|sauce|nut|bread
+test	generic	spaghetti	spaghetti	sauce|squash|meatball|dinner|kit|seasoning|rings|soup|with|&
+test	generic	cottage cheese	cottage cheese	pancake|lasagna|ravioli|bread|pierog|dip|chip|roll
+test	generic	sour cream	sour cream	chip|onion|cake|donut|crisp|potato|cracker|puff|snack|dip|corn|pretzel|cheddar|muffin|sauce|cookie|ring|pop|coffee
+test	generic	oatmeal	oatmeal	cookie|bread|bar\b|cake|cream|pie|stout|raisin|muffin|bite|soap
+test	generic	hummus	hummus	chip|kit|wrap|with|&|crisp|pretzel|snack|bowl|sandwich
+test	exact	skippy	skippy|peanut butter	bar\b|bites|cookie|ice|cup|snack
+test	exact	chobani strawberry	strawberr	flip|drink|granola|creamer
+test	exact	cheez it	cheez.?it	pizza|gripz mix|mix
+test	exact	lays classic	classic	dip|ruffles
+test	exact	quaker oats	\boat	bar\b|cookie|granola|bread|cake|cereal
+test	exact	red bull	red bull|energy	candy
+test	typo	ketchub	ketchup	chip|mustard|mayo|bean
+test	typo	spagetti	spaghetti	sauce|squash|meatball|dinner|kit|seasoning|rings|soup|with|&
+test	typo	parmesean cheese	parmesan	chip|crisp|dress|pasta|sauce|cracker|chicken|dip|bread|garlic|popcorn|salad|crusted|potato
+test	typo	avacado	avocado	oil|dip|chip|mayo|dress|salsa|ranch|toast|roll|ice|bowl|spray|kit

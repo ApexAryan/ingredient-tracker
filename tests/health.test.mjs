@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compare, explain, highlight, summary } from "../site/health.js";
-import { matches, searchWords } from "../site/text.js";
+import { closest, distance, matches, misfit, searchWords } from "../site/text.js";
 
 const settings = {
   points: ["calories", "sugar", "saturated_fat", "salt", "sweetener", "additives", "fiber", "protein", "produce", "whole_grain"],
@@ -48,4 +48,24 @@ test("search finds products that have every word, whole words first", () => {
   assert.deepEqual(matches(["lime", "chips"], [lime, chip]), [2, 5]);
   assert.deepEqual(matches(["lime", "chip"], [lime, chip]), [2, 5, 9]);
   assert.deepEqual(matches(["lime", "salsa"], [lime, {}]), []);
+});
+
+test("a typo finds the most used word that is close enough", () => {
+  const known = new Map(Object.entries({ cheerios: 240, cherries: 900, yogurt: 9000, doritos: 300, "parmesan": 2000, rice: 5000, ricotta: 400, rare: 3 }));
+  assert.equal(closest("cherios", known), "cheerios");
+  assert.equal(closest("yougurt", known), "yogurt");
+  assert.equal(closest("parmesean", known), "parmesan");
+  assert.equal(closest("yogurt", known), null);  // spelled right
+  assert.equal(closest("rica", known), "rice");
+  for (const word of ["ric", "rars", "zzzzzz", "cheer105"]) assert.equal(closest(word, known), null, word);
+  assert.deepEqual([distance("brocoli", "broccoli"), distance("recieve", "receive"), distance("abc", "abcdef")], [1, 1, 3]);
+});
+
+test("names that are the thing searched for come first", () => {
+  const order = (query, ...names) => names.map(([name, brand]) => misfit(searchWords(query), name, brand));
+  const rising = list => assert.deepEqual(list, [...new Set(list)].sort((a, b) => a - b));
+  rising(order("peanut butter", ["Creamy Peanut Butter, 16 oz", "Adams"], ["Peanut Butter Cookies", "Acme"], ["Butter Toffee Peanuts", "Acme"]));
+  rising(order("olive oil", ["Olive Oil", "Kroger"], ["Butter Tub With Olive Oil", "Kerrygold"]));
+  assert.deepEqual(order("oreo", ["Golden Cookies", "Oreo"], ["Oreo Golden Cookies", "Oreo"]), [0, 0]);
+  rising(order("campbells tomato soup", ["Condensed Tomato Soup", "Campbell's"], ["Prego Sauces Tomato", "Campbell Soup Company"]));
 });
