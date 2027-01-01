@@ -12,10 +12,12 @@ def dag():
 
 
 def test_steps_run_in_order(dag):
-    order, task = [], dag.roots[0]
-    while task:
-        order.append(task.task_id)
-        assert len(task.downstream_list) <= 1
-        task = task.downstream_list[0] if task.downstream_list else None
-    assert order == ["check", "download", "bronze", "history", "changes", "nutrition", "health", "swaps", "dbt_build", "report", "finish"]
-    assert len(order) == len(dag.tasks)
+    after = {t.task_id: {d.task_id for d in t.downstream_list} for t in dag.tasks}
+    assert after == {
+        "check": {"download", "merge"}, "download": {"bronze"}, "bronze": {"records"}, "records": {"history"}, "merge": {"history"},
+        "history": {"changes"}, "changes": {"nutrition"}, "nutrition": {"health"}, "health": {"swaps"}, "swaps": {"dbt_build"},
+        "dbt_build": {"report"}, "report": {"finish"}, "finish": set()}
+
+
+def test_either_branch_is_enough(dag):
+    assert dag.get_task("history").trigger_rule == "none_failed_min_one_success"

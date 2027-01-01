@@ -43,7 +43,11 @@ def check() -> bool:
     with urllib.request.urlopen(PAGE, timeout=60) as r:
         releases = add_new(r.read().decode("utf-8", "replace"), to_load())
     write(TO_LOAD, releases)
-    return releases != read(FINISHED)
+    return waiting()
+
+
+def waiting() -> bool:
+    return to_load() != read(FINISHED)
 
 
 def finish() -> None:

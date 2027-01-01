@@ -8,6 +8,7 @@ services:
       - .:/app
     environment:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+      FDC_API_KEY: ${FDC_API_KEY:-}  # USDA's free key, from .env
 
   # Only the Snowflake steps can see the login key. The account name comes from .env.
   snowflake:
@@ -40,6 +41,7 @@ services:
       - airflow-home:/opt/airflow
     environment:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
+      FDC_API_KEY: ${FDC_API_KEY:-}
       # No login: the page is only reachable from this computer (see ports).
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
     ports:

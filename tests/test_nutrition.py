@@ -2,7 +2,7 @@ import zipfile
 
 import pytest
 
-from ingredient_tracker.nutrition import build, hides_sugar, package_size, status
+from ingredient_tracker.nutrition import build, facts_from_release, hides_sugar, package_size, status
 
 
 @pytest.mark.parametrize("weight, size", [
@@ -68,10 +68,12 @@ def test_one_row_per_product_and_nothing_left_behind(spark, tmp_path):
                                               *[[0, f, n, a] for f, v in facts.items() for n, a in v.items()]]))
     products = spark.createDataFrame([("111111", 1, "16 oz/454 g"), ("222222", 2, None), ("333333", 3, None), ("444444", 4, None)],
                                      "barcode string, latest_fdc_id long, package_weight string")
-    counts = build(spark, tmp_path / "r.zip", tmp_path / "b.csv", products, tmp_path / "out")
+    wanted = products.selectExpr("latest_fdc_id as fdc_id")
+    facts_from_release(spark, tmp_path / "r.zip", tmp_path / "b.csv", wanted, lambda df: df.write.parquet(str(tmp_path / "facts")))
+    counts = build(spark, spark.read.parquet(str(tmp_path / "facts")), products, tmp_path / "out")
     assert counts == {"ok": 2, "missing": 1, "implausible": 1}
     a, b, c, _ = spark.read.parquet(str(tmp_path / "out")).orderBy("barcode").collect()
     assert (a.kcal, a.fiber, a.serving_unit, a.package_amount) == (400, None, "g", 454.0)
     assert (b.saturated_fat, b.fiber, b.sugar, b.serving_unit) == (0, 0, 0, "ml")
     assert (c.kcal, c.serving_size, c.as_prepared) == (None, None, True)
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["b.csv", "out", "r.zip"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["b.csv", "facts", "out", "r.zip"]

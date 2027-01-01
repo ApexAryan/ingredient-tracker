@@ -3,11 +3,11 @@ import datetime as dt
 from ingredient_tracker import history
 
 COLS = ("fdc_id gtin_upc product_name brand_owner brand_name ingredients package_weight "
-        "branded_food_category data_source market_country modified_date available_date release_date").split()
+        "branded_food_category data_source market_country modified_date available_date trade_channel release_date").split()
 
 
 def row(fdc_id, gtin, ingredients, date, country="United States", release="2026-10-29", name="Bar"):
-    return (str(fdc_id), gtin, name, "Acme", "Acme", ingredients, "10 oz", "Snacks", "LI", country, date, date, release)
+    return (str(fdc_id), gtin, name, "Acme", "Acme", ingredients, "10 oz", "Snacks", "LI", country, date, date, None, release)
 
 
 def build(spark, rows):

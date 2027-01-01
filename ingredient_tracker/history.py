@@ -31,7 +31,7 @@ def clean_records(bronze: DataFrame) -> DataFrame:
             F.to_date("modified_date").alias("label_date"),
             *[text(c) for c in (
                 "product_name", "brand_owner", "brand_name", "ingredients", "package_weight",
-                "branded_food_category", "data_source", "market_country")],
+                "branded_food_category", "data_source", "market_country", "trade_channel")],
         )
         .where(F.col("barcode").isNotNull() & F.col("record_date").isNotNull())
     )
@@ -72,13 +72,21 @@ def ingredient_versions(records: DataFrame) -> DataFrame:
     )
 
 
+def food_service(channels: str) -> F.Column:
+    """Sold to schools, restaurants or other kitchens, and not marked for any kind of store. Most records say nothing."""
+    c = F.coalesce(F.col(channels), F.lit(""))
+    return c.rlike("FOOD_SERVICE|CHILD_NUTRITION|INSTITUTIONAL") & ~c.rlike(
+        "GROCERY|CONVENIENCE|DRUG|MASS_MERCHANDISING|MILITARY|CASH_AND_CARRY|SPECIALTY_RETAIL|VENDING")
+
+
 def products(records: DataFrame, versions: DataFrame) -> DataFrame:
     """Latest details for each barcode, plus how fresh and how varied its history is."""
     newest = Window.partitionBy("barcode").orderBy(F.col("record_date").desc(), F.col("fdc_id").desc())
     latest = (
         records.withColumn("rn", F.row_number().over(newest)).where("rn = 1")
         .select("barcode", "product_name", "brand_name", "brand_owner", "branded_food_category",
-                "package_weight", "data_source", F.col("fdc_id").alias("latest_fdc_id"), "label_date")
+                "package_weight", "data_source", F.col("fdc_id").alias("latest_fdc_id"), "label_date",
+                food_service("trade_channel").alias("food_service"))
     )
     seen = records.groupBy("barcode").agg(
         F.min("record_date").alias("first_seen"), F.max("record_date").alias("last_verified"),

@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 
 COLUMNS = [
     "fdc_id", "gtin_upc", "brand_owner", "brand_name", "ingredients", "package_weight",
-    "branded_food_category", "data_source", "market_country", "modified_date", "available_date",
+    "branded_food_category", "data_source", "market_country", "modified_date", "available_date", "trade_channel",
 ]
 
 

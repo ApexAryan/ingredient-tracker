@@ -116,17 +116,32 @@ def nutrient_rows(spark: SparkSession, zip_path: Path, folder: Path) -> DataFram
     )
 
 
-def nutrition(products: DataFrame, nutrients: DataFrame, branded: DataFrame) -> DataFrame:
+def wide(rows: DataFrame) -> DataFrame:
+    """One row per record with a column for each nutrient."""
+    out = rows.groupBy("fdc_id").pivot("nutrient_id", list(NUTRIENTS)).agg(F.max("amount"))
+    for code, name in NUTRIENTS.items():
+        out = out.withColumnRenamed(str(code), name)
+    return out
+
+
+def facts(rows: DataFrame, branded: DataFrame) -> DataFrame:
+    """Everything a label says about nutrition, one row per record in branded."""
+    serving = branded.select(F.col("fdc_id").cast("long").alias("fdc_id"), text("ingredients"), *[text(c) for c in SERVING])
+    return serving.join(wide(rows), "fdc_id", "left").select("fdc_id", "ingredients", *SERVING, *NUTRIENTS.values())
+
+
+def facts_from_release(spark: SparkSession, zip_path: Path, branded: Path, wanted: DataFrame, write) -> None:
+    """Facts for the wanted records. write() saves them while the unpacked file still exists."""
+    with tempfile.TemporaryDirectory(dir=zip_path.parent, prefix="nutrients-") as folder:
+        ours = lambda df: df.join(F.broadcast(wanted.select("fdc_id")), "fdc_id", "left_semi")
+        write(facts(ours(nutrient_rows(spark, zip_path, Path(folder))),
+                    ours(read_csv(spark, branded).withColumn("fdc_id", F.col("fdc_id").cast("long")))))
+
+
+def nutrition(products: DataFrame, facts: DataFrame) -> DataFrame:
     """One row per product, whether or not it has nutrition facts."""
     names = products.select("barcode", F.col("latest_fdc_id").alias("fdc_id"), "package_weight")
-    wide = (
-        nutrients.join(names.select("fdc_id"), "fdc_id", "left_semi")
-        .groupBy("fdc_id").pivot("nutrient_id", list(NUTRIENTS)).agg(F.max("amount"))
-    )
-    for code, name in NUTRIENTS.items():
-        wide = wide.withColumnRenamed(str(code), name)
-    serving = branded.select(F.col("fdc_id").cast("long").alias("fdc_id"), text("ingredients"), *[text(c) for c in SERVING])
-    df = names.join(wide, "fdc_id", "left").join(serving, "fdc_id", "left")
+    df = names.join(facts, "fdc_id", "left")
 
     # Small labels may leave a line out if they say "not a significant source of ...". That means about zero.
     note = F.coalesce(F.upper("not_a_significant_source_of"), F.lit(""))
@@ -152,10 +167,8 @@ def nutrition(products: DataFrame, nutrients: DataFrame, branded: DataFrame) -> 
     )
 
 
-def build(spark: SparkSession, zip_path: Path, branded: Path, products: DataFrame, out: Path) -> dict[str, int]:
-    with tempfile.TemporaryDirectory(dir=zip_path.parent, prefix="nutrients-") as folder:
-        nutrition(products, nutrient_rows(spark, zip_path, Path(folder)), read_csv(spark, branded)) \
-            .write.mode("overwrite").parquet(str(out))
+def build(spark: SparkSession, facts: DataFrame, products: DataFrame, out: Path) -> dict[str, int]:
+    nutrition(products, facts).write.mode("overwrite").parquet(str(out))
     counts = {r["status"]: r["count"] for r in spark.read.parquet(str(out)).groupBy("status").count().collect()}
     if (rows := sum(counts.values())) != (expected := products.count()):
         raise ValueError(f"nutrition: wrote {rows:,} rows but there are {expected:,} products")

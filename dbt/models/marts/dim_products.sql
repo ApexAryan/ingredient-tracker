@@ -21,6 +21,7 @@ select
     p.brand_owner,
     p.category,
     p.package_weight,
+    p.food_service,
     p.latest_fdc_id,
     l.ingredients as current_ingredients,
     coalesce({{ has_dye('l.ingredients') }}, false) as has_dye_now,

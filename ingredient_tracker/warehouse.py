@@ -10,7 +10,7 @@ from .config import SILVER
 TABLES = {
     "products": """barcode string, product_name string, brand_name string, brand_owner string,
         branded_food_category string, package_weight string, data_source string, latest_fdc_id number,
-        label_date date, first_seen date, last_verified date, records number, ingredient_versions number""",
+        label_date date, first_seen date, last_verified date, food_service boolean, records number, ingredient_versions number""",
     "ingredient_versions": """barcode string, version number, ingredients string, first_seen date, last_seen date,
         records number, first_fdc_id number, replaced_on date, is_current boolean""",
     "ingredient_changes": """barcode string, version number, seen_on date, kind string, added array, removed array,

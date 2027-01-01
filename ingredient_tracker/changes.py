@@ -19,14 +19,25 @@ def compare_udf(old, new):
     return c.kind, c.added, c.removed, c.lost_organic
 
 
-def ingredient_changes(versions: DataFrame) -> DataFrame:
-    """One row per text change. seen_on is when USDA first showed the new label."""
+ANSWER = [f.name for f in RESULT]
+
+
+def ingredient_changes(versions: DataFrame, before: DataFrame | None = None) -> DataFrame:
+    """One row per text change. seen_on is when USDA first showed the new label.
+
+    before is this table from an earlier run with the same parser. Two labels it already compared are not compared again."""
     order = Window.partitionBy("barcode").orderBy("version")
-    return (
+    pairs = (
         versions.withColumn("old_ingredients", F.lag("ingredients").over(order))
         .where("version > 1")
-        .withColumn("result", compare_udf("old_ingredients", "ingredients"))
-        .select("barcode", "version", F.col("first_seen").alias("seen_on"), "result.*",
-                "old_ingredients", F.col("ingredients").alias("new_ingredients"))
-        .withColumn("is_real", F.col("kind").isin("change", "rewrite"))
+        .select("barcode", "version", F.col("first_seen").alias("seen_on"), "old_ingredients", F.col("ingredients").alias("new_ingredients"))
     )
+    labels = ["old_ingredients", "new_ingredients"]
+    compare_all = lambda df: df.withColumn("result", compare_udf(*labels)).select(*pairs.columns, "result.*")
+    if before is None:
+        compared = compare_all(pairs)
+    else:
+        known = before.select(*labels, *ANSWER).dropDuplicates(labels)
+        compared = pairs.join(known, labels).select(*pairs.columns, *ANSWER).unionByName(compare_all(pairs.join(known, labels, "left_anti")))
+    return compared.withColumn("is_real", F.col("kind").isin("change", "rewrite")) \
+        .select("barcode", "version", "seen_on", *ANSWER, *labels, "is_real")

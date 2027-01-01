@@ -16,6 +16,10 @@ def get_spark(shuffle_partitions: int = 16) -> SparkSession:
         .config("spark.sql.shuffle.partitions", shuffle_partitions)
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.hadoop.parquet.block.size", ROW_GROUP_BYTES)
+        # Delta Lake, for the two tables that new records are merged into. Its files are added in the Dockerfile.
+        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+        .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
+        .config("spark.databricks.delta.snapshotPartitions", 4)
         .config("spark.ui.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
         .getOrCreate()

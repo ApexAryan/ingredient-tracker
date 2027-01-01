@@ -4,6 +4,7 @@ Needs no download, so it can run on every push. It uses a temporary folder and n
 touches the real data.
 """
 import csv
+import gzip
 import json
 import os
 import subprocess
@@ -40,6 +41,29 @@ ROWS = [
 FACTS = {2: (380, 5, 85, 3, 0.5, 38, 400, 6), 5: (390, 0, 96, 0, 0, 70, 50, 0), 10: (400, 10, 70, 9, 1, 12, 20, 9), 11: (0,) * 8, 12: (200, 2, 45, 0, 0, 20, 50, 5)}
 
 
+# What USDA's API adds later: a new label for Water and a product sold to schools. Record 10 is one we already have.
+LATER = [
+    (10, "00000000444444", "Granola", "ORGANIC OATS, HONEY", "2022-01-01", None),
+    (13, "00000000555555", "Water", "WATER, RED 40", "2026-11-19", None),
+    (14, "00000000777777", "Tray Candy", "SUGAR", "2026-11-19", ["CHILD_NUTRITION_FOOD_PROGRAMS"]),
+]
+STEPS = ("history", "changes", "nutrition", "health", "swaps")
+TABLES = {"ingredient_versions": "barcode, version", "ingredient_changes": "barcode, version", "products": "barcode", "nutrition": "barcode",
+          "health": "barcode", "swaps": "all"}
+
+
+def make_update(folder: Path) -> None:
+    folder.mkdir()
+    codes = {name: code for code, name in NUTRIENTS.items()}
+    names = ["kcal", "protein", "carbs", "fat", "saturated_fat", "sugar", "sodium_mg", "fiber"]
+    foods = [{"fdcId": i, "gtinUpc": gtin, "description": name, "brandOwner": "Acme", "ingredients": ingredients, "publishedDate": date,
+              "modifiedDate": date, "marketCountry": "United States", "servingSize": 30, "servingSizeUnit": "g", "householdServingFullText": "1 cup",
+              "foodCategory": "Candy" if "Candy" in name else "", "tradeChannels": channels,
+              "foodNutrients": [{"nutrientId": codes[n], "value": v} for n, v in zip(names, FACTS.get(i, (300, 0, 75, 0, 0, 70, 10, 0)))]}
+             for i, gtin, name, ingredients, date, channels in LATER]
+    (folder / "2026-12-01.json.gz").write_bytes(gzip.compress(json.dumps(foods).encode()))
+
+
 def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator="\n")
@@ -69,8 +93,11 @@ def main() -> None:
         for release in RELEASES:
             make_release(Path(tmp) / "raw" / release)
         env = os.environ | {"DATA_DIR": tmp}
-        for step in ("bronze", "history", "changes", "nutrition", "health", "swaps"):
-            subprocess.run([sys.executable, "-m", "ingredient_tracker", step], env=env, check=True)
+        def run(*steps):
+            for step in steps:
+                subprocess.run([sys.executable, "-m", "ingredient_tracker", step], env=env, check=True)
+
+        run("bronze", "records", *STEPS)
         subprocess.run(["dbt", "build", "--target-path", f"{tmp}/target", "--log-path", f"{tmp}/logs"], env=env, check=True)
 
         db = duckdb.connect(f"{tmp}/warehouse.duckdb", read_only=True)
@@ -97,10 +124,23 @@ def main() -> None:
         site = export(db, Path(tmp) / "site2", [page])
         got["with SmartLabel"] = [site["changed"], site["dyes"], site["smartlabel"], site["latest"].isoformat()]
         db.close()
+
+        # Merge in what the API added, then load everything from scratch. Both ways must give the same tables.
+        run("finish")
+        make_update(Path(tmp) / "updates")
+        tables = lambda: {t: duckdb.sql(f"select * from read_parquet('{tmp}/silver/{t}/*.parquet') order by {by}").fetchall() for t, by in TABLES.items()}
+        run("merge", *STEPS)
+        merged = tables()
+        got["after an update"] = duckdb.sql(f"select product_name, ingredient_versions, food_service from read_parquet('{tmp}/silver/products/*.parquet') "
+                                            "where last_verified > '2026-01-01' order by 1").fetchall()
+        run("records", *STEPS)
+        loaded = tables()
+        got["same as a full load"] = [t for t in TABLES if merged[t] == loaded[t]]
     want = {"products": 6, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
             "grades": {"Fruit Rings": "D", "Candy": "E", "Gummies": "missing", "Granola": "A", "Water": "A", "Fruit Candy": "C"}, "swaps": [("Candy", "Fruit Candy")],
             "on the site": [2, 1, 1], "search for candy": ["Candy", "Fruit Candy"], "its swap": ["Fruit Candy"], "found by barcode": "Candy",
-            "with SmartLabel": [2, 0, 1, "2026-12-01"]}
+            "with SmartLabel": [2, 0, 1, "2026-12-01"],
+            "after an update": [("Tray Candy", 1, True), ("Water", 1, False)], "same as a full load": list(TABLES)}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")
     print("smoke test passed")
