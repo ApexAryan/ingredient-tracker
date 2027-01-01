@@ -4,7 +4,7 @@
 # The weekly job passes the git address to push to.
 set -eu
 cd "$(dirname "$0")"
-test -s site/data/products.json || { echo "Run 'make site' first."; exit 1; }
+test -s site/data/products.json && test -s site/sitemap.xml || { echo "Run 'make site' first."; exit 1; }
 
 # The weekly job on GitHub may have published newer data than this computer has.
 updated='import json, sys; print(json.load(sys.stdin).get("updated", ""))'

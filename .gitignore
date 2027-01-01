@@ -6,6 +6,9 @@ __pycache__/
 .DS_Store
 .env
 site/data/
+site/p/
+site/brand/
+site/sitemap.xml
 spark-warehouse/
 metastore_db/
 derby.log

@@ -64,6 +64,7 @@ jobs:
           for f in status recalls alerts; do git show "FETCH_HEAD:$f.json" > "site/data/recalls/$f.json"; done
           $RUN python -m ingredient_tracker.site
           sudo chown -R "$(id -u)" data site
+          node ingredient_tracker/pages.mjs
           node --test tests/*.test.mjs
       - name: Publish
         if: steps.look.outputs.new && (github.event_name == 'schedule' || inputs.publish)

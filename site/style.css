@@ -61,6 +61,7 @@ footer { border-top: 1px solid var(--line); padding-block: 20px 40px; font-size:
 
 .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 48px; }
 .home > * { align-self: start; }
+.plainlist { margin: 10px 0 0; padding-left: 1.6em; } .plainlist li { padding: 3px 0; }
 .stack > * + * { margin-top: 16px; }
 .ways { list-style: none; padding: 0; margin: 0; border-top: 3px solid var(--ink); }
 .ways a { display: flex; align-items: baseline; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; }

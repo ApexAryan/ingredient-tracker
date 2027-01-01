@@ -6,6 +6,7 @@ summary.json            totals and settings, read by every page
 products.json           every changed product, newest change first, plus the ingredient names: only for the lists
 names.json              the most used ingredient names, for search
 dyes.json, organic.json the ready-made lists
+months.json             per month: label changes and the most added and removed ingredients
 allergens.json          products whose newest label lists an allergen an older one did not
 changes/<n>.json        full before and after labels, PER_FILE products per file
 ingredients/<n>.json    which products added or removed each ingredient
@@ -14,7 +15,7 @@ catalog.py adds the files for search and product pages, which cover every produc
 """
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +33,7 @@ IN_SUMMARY = 3  # ingredients shown per side in a list row
 EXAMPLE = "16000196131"  # shown on the home page when present, else the newest product that dropped its dyes
 NOTABLE = ["RED 40", "YELLOW 5", "TITANIUM DIOXIDE", "HIGH FRUCTOSE CORN SYRUP", "PALM OIL", "SOYBEAN OIL",
            "SUNFLOWER OIL", "TBHQ", "BHT", "CARRAGEENAN", "SUCRALOSE", "NATURAL FLAVOR"]
+IN_MONTH = 8  # ingredients shown per side on a month's page
 SEARCHABLE_FROM = 5  # an ingredient needs this many changes to show up in search
 
 # The same rules as dbt/macros/has_dye.sql, for SmartLabel labels, which do not go through dbt.
@@ -100,11 +102,18 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
     categories = sorted({p[3] or "Other" for p in products})
     category_id = {c: i for i, c in enumerate(categories)}
     rows, labels, allergens = [], defaultdict(dict), []
+    months = defaultdict(lambda: {"usda": 0, "brands": 0, "added": Counter(), "removed": Counter()})
     uses = defaultdict(lambda: {"removed": [], "added": [], "organic": []})
     for i, (barcode, name, brand, category, verified) in enumerate(products):
         history = []
         for seen_on, kind, is_real, added, removed, organic, old, new, url in changes[barcode]:
             added, removed = (added, removed) if is_real else ([], [])
+            if is_real:
+                month = months[str(seen_on)[:7]]
+                month["brands" if url else "usda"] += 1
+                if kind != "rewrite":  # that may be a different product
+                    month["added"].update(set(added))
+                    month["removed"].update(set(removed))
             for side, found in (("removed", removed), ("added", added), ("organic", organic)):
                 for x in dict.fromkeys(found):
                     entries = uses[ingredient(x)][side]
@@ -173,6 +182,8 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
     write(out / "summary.json", summary | catalog | {
         "example": example and [products[example[0]][0], example[1]],
         "notable": [[n, *used(ids[n])] for n in NOTABLE if n in ids]})
+    top = lambda counts: sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:IN_MONTH]
+    write(out / "months.json", [[m, x["usda"], x["brands"], top(x["added"]), top(x["removed"])] for m, x in sorted(months.items(), reverse=True)])
     write(out / "dyes.json", dyes)
     write(out / "organic.json", organic)
     write(out / "allergens.json", sorted(allergens, key=lambda a: str(a[1]), reverse=True))

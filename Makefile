@@ -22,7 +22,7 @@ state:     ; ./state.sh get
 
 site-test: ; node --test tests/*.test.mjs
 search-test: ; $(RUN) python -c "import duckdb, json; json.dump([b for b, in duckdb.sql(\"select barcode from read_parquet('data/silver/products/*.parquet') where food_service\").fetchall()], open('data/food_service.json', 'w'))" && node tests/search/run.mjs -v
-site:      ; $(RUN) python -m ingredient_tracker.site
+site:      ; $(RUN) python -m ingredient_tracker.site && node ingredient_tracker/pages.mjs
 site-publish: ; ./publish_site.sh
 smartlabel: ; $(RUN) sh -c "python -m ingredient_tracker.smartlabel collect && python -m ingredient_tracker.smartlabel compare"
 recalls:   ; python3 -m ingredient_tracker.recalls site/data/recalls site/data/recalls

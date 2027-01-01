@@ -1,6 +1,7 @@
 // Brand pages, and two brands side by side within one category.
 import { row, settings } from "./catalog.js";
 import { get, h, many, n } from "./dom.js";
+import { brandPath, shareButton } from "./links.js";
 import { thumb } from "./photos.js";
 import { brandKey, recallStatus } from "./recalls.js";
 import { day } from "./text.js";
@@ -86,7 +87,7 @@ async function one(b, file, s, status) {
     if (!picked.length) found.replaceChildren("No brand with 20 or more products matches.");
   };
   box.addEventListener("input", offer); offer();
-  return [b.name, h("h1", {}, b.name), h("p", { class: "meta" }, `${many(b.products, "product")} in ${b.categories.length} ${b.categories.length > 1 ? "categories" : "category"}, most in ${s.categories[b.category]} · `, h("a", { href: `#/search/${encodeURIComponent(b.name)}` }, "Search its products")), old(b.name, t),
+  return [b.name, h("h1", {}, b.name), h("p", { class: "meta" }, `${many(b.products, "product")} in ${b.categories.length} ${b.categories.length > 1 ? "categories" : "category"}, most in ${s.categories[b.category]} · `, h("a", { href: `#/search/${encodeURIComponent(b.name)}` }, "Search its products")), h("div", { class: "buttons" }, shareButton(b.name, brandPath(b.key))), old(b.name, t),
     h("section", { class: "panel" }, h("h2", {}, "Health grades"), bar(t, file.minGraded), h("p", { class: "meta" }, "The grade reflects what kind of food a brand sells as much as how it is made.")),
     h("section", { class: "stack" }, h("h2", {}, "Compare with"), box, found),
     h("section", { class: "facts" }, h("h2", {}, "In numbers"), h("table", {}, h("tbody", {}, LINES.map(([name, value]) => h("tr", {}, h("th", { scope: "row" }, name), h("td", {}, value(t))))))),

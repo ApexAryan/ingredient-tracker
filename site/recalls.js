@@ -87,6 +87,12 @@ export function pick(rows, { text = "", level = "", open = true, ours = false })
     && terms.every(t => `${r[1]} ${r[2]} ${r[3]} ${r[7].join(" ")}`.toLowerCase().replace(/['’]/g, "").includes(t)));
 }
 
+/** Recalls from one month like "2026-10", or null when they don't go back that far or can't be loaded. */
+export async function recallsIn(month) {
+  const full = await load("recalls.json").catch(e => { console.error(e); return null; }), all = full?.recalls ?? [];
+  return all.length && month >= all.at(-1)[0].slice(0, 7) ? all.filter(([date]) => date.startsWith(month)) : null;
+}
+
 export async function recallsPage(query = "") {
   const [status, full] = await Promise.all([recallStatus(), load("recalls.json")]);
   const ul = h("ul", { class: "rows" }), count = h("span", { class: "meta", "aria-live": "polite" });

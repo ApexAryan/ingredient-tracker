@@ -117,6 +117,7 @@ def main() -> None:
         got["search for candy"] = sorted(items[i]["name"] for i in at)
         got["its swap"] = [items[s[0]]["name"] for i in at for s in items[i].get("swaps", [])]
         got["found by barcode"] = items[load("codes/222.json")["222222"]]["name"]
+        got["by month"] = [m[:3] for m in load("months.json")]
         # A newer SmartLabel label that brings a dye back takes the product off the dye-free list.
         candy = db.sql("select barcode, current_ingredients from dim_products where product_name = 'Candy'").fetchall()[0]
         page = {"barcode": candy[0], "date": "2026-12-01", "url": "https://example.com", "kind": "change", "is_real": True, "added": ["RED 40"],
@@ -139,7 +140,7 @@ def main() -> None:
     want = {"products": 6, "real changes": 3, "dye-free now": ["Candy"], "lost organic": [("Granola", "HONEY")],
             "grades": {"Fruit Rings": "D", "Candy": "E", "Gummies": "missing", "Granola": "A", "Water": "A", "Fruit Candy": "C"}, "swaps": [("Candy", "Fruit Candy")],
             "on the site": [2, 1, 1], "search for candy": ["Candy", "Fruit Candy"], "its swap": ["Fruit Candy"], "found by barcode": "Candy",
-            "with SmartLabel": [2, 0, 1, "2026-12-01"],
+            "with SmartLabel": [2, 0, 1, "2026-12-01"], "by month": [["2023-01", 2, 0], ["2022-01", 1, 0]],
             "after an update": [("Tray Candy", 1, True), ("Water", 1, False)], "same as a full load": list(TABLES)}
     if got != want:
         sys.exit(f"smoke test failed\n  want {want}\n  got  {got}")

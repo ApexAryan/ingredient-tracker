@@ -1,8 +1,10 @@
 import { brandLink, brandPage, brandsPage } from "./brands.js";
 import { cartPage, needsPage } from "./cartpage.js";
+import { hasPage, productPath, shareButton } from "./links.js";
 import { checked, find, isRecent, item, numberOf, row as findRow, settings } from "./catalog.js";
 import { ALLERGENS, allergenLabel } from "./diet.js";
 import { get, h, joined, many, n } from "./dom.js";
+import { monthName, monthPage, months, newest } from "./months.js";
 import { minePage, newCount, saveButton } from "./mine.js";
 import { addButton, dietLine, healthPanel, needsPanel, recalls, swapPanel } from "./product.js";
 import { photo, thumb } from "./photos.js";
@@ -122,9 +124,21 @@ function results(found, s) {
   return [found.length > 0 && h("div", { class: "filters" }, grade, h("label", {}, recent, "Has a label from 2024 or later"), count), found.length === 0 && h("p", {}, "No products match. Try fewer or shorter words."), ul, more];
 }
 
+/** Every entry of a list. Each waits for products.json, which the rows need. */
+const entries = {
+  products: async () => (await changed()).products.map((p, i) => ({ i, seen: p[4] })),
+  dyes: async () => (await changed(), await get("dyes")).map(([i, seen, unnamed, removed]) => ({ i, seen,
+    detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `− ${removed.map(x => ingredientName(data.ingredients[x])).join(", ") || "Numbered dyes (see the label)"}`),
+      unnamed && h("span", {}, "Still lists a color without naming it")) })),
+  organic: async () => (await changed(), await get("organic")).map(([i, seen, names]) => ({ i, seen,
+    detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `No longer organic: ${names.slice(0, 5).map(x => ingredientName(data.ingredients[x])).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`)) })),
+  allergens: async () => (await changed(), await get("allergens")).map(([i, seen, found]) => ({ i, seen, found,
+    detail: h("div", { class: "delta" }, h("span", { class: "new" }, `+ Now lists ${allergenNames(found)}`)) })),
+};
+
 const pages = {
   async home() {
-    const s = await settings(), way = (href, count, title, text) => h("li", {}, h("a", { href }, h("strong", {}, count), h("div", {}, h("b", {}, title), h("span", {}, text))));
+    const latest = newest(await months()), s = await settings(), way = (href, count, title, text) => h("li", {}, h("a", { href }, h("strong", {}, count), h("div", {}, h("b", {}, title), h("span", {}, text))));
     const [code, seen] = s.example ?? [], at = code ? await numberOf(code) : null, p = at === null ? null : await item(at);
     const change = p && (await get(`changes/${p.changes}`))[code].find(c => c.seen === seen);
     return [null,
@@ -136,7 +150,8 @@ const pages = {
           way("#/dyes", n(s.dyes), "dropped artificial dyes", "Listed one like Red 40 before, and don’t now"),
           way("#/organic", n(s.organic), "lost “organic”", "An ingredient is no longer listed as organic"),
           way("#/allergens", n(s.allergens), "now list an allergen", "Such as milk or sesame, which an older label didn’t mention"),
-          way("#/newest", n(s.changed), "changed ingredients", "Something was added, removed or swapped"))),
+          way("#/newest", n(s.changed), "changed ingredients", "Something was added, removed or swapped"),
+          way("#/month", n(latest.usda), `label changes in ${monthName(latest.month)}`, "The newest month from USDA, with that month’s recalls"))),
       change && h("section", { class: "stack" }, h("h2", {}, "Same barcode, different ingredients"),
         h("p", {}, h("a", { href: `#/product/${p.code}` }, p.name), ` by ${p.brand}`), changePanel(change, heading(change))),
       h("section", { class: "facts" }, h("h2", {}, "Look up an ingredient"),
@@ -146,39 +161,33 @@ const pages = {
   },
 
   async dyes() {
-    await changed();
-    const entries = (await get("dyes")).map(([i, seen, unnamed, removed]) => ({ i, seen,
-      detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `− ${removed.map(x => ingredientName(data.ingredients[x])).join(", ") || "Numbered dyes (see the label)"}`),
-        unnamed && h("span", {}, "Still lists a color without naming it")) }));
     return ["Dropped artificial dyes", h("h1", {}, "Dropped artificial dyes"), lists("dyes"),
       h("p", {}, "These products used to list a numbered dye such as Red 40 or Yellow 5. Their latest label doesn’t. The date is when the new label was first seen, so the recipe may have changed earlier."),
-      list(entries)];
+      list(await entries.dyes())];
   },
 
   async organic() {
-    await changed();
-    const entries = (await get("organic")).map(([i, seen, names]) => ({ i, seen,
-      detail: h("div", { class: "delta" }, h("span", { class: "gone" }, `No longer organic: ${names.slice(0, 5).map(x => ingredientName(data.ingredients[x])).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}`)) }));
     return ["Lost organic", h("h1", {}, "Lost “organic”"), lists("organic"),
       h("p", {}, "At least one ingredient was listed as organic before and is still there, but without the word organic. Labels that mark organic ingredients with a footnote symbol are left out, so the real number is probably higher."),
-      list(entries)];
+      list(await entries.organic())];
   },
+
+  async month(arg) { return await monthPage(arg, entries, list) ?? pages.missing("We have no label changes for that month."); },
 
   /** With a brand, only that brand's changes. */
   async newest(brand) {
     await changed();
     if (brand) {
-      const key = brandKey(brand), entries = data.products.map((p, i) => ({ i, seen: p[4] })).filter(({ i }) => brandKey(data.products[i][2]) === key), name = entries.length ? data.products[entries[0].i][2] : brand;
-      return [`Changes: ${name}`, h("h1", {}, `${name}: ingredient changes`), h("p", {}, h("a", { href: `#/brand/${encodeURIComponent(key)}` }, "Back to the brand"), " · ", h("a", { href: "#/newest" }, "All brands")), list(entries)];
+      const key = brandKey(brand), theirs = (await entries.products()).filter(({ i }) => brandKey(data.products[i][2]) === key), name = theirs.length ? data.products[theirs[0].i][2] : brand;
+      return [`Changes: ${name}`, h("h1", {}, `${name}: ingredient changes`), h("p", {}, h("a", { href: `#/brand/${encodeURIComponent(key)}` }, "Back to the brand"), " · ", h("a", { href: "#/newest" }, "All brands")), list(theirs)];
     }
     return ["Newest changes", h("h1", {}, "Newest changes"), lists("newest"),
       h("p", {}, "Every product with an ingredient change or a lost “organic”, newest label first. About 1 in 5 may be only a wording difference, so check the two labels."),
-      list(data.products.map((p, i) => ({ i, seen: p[4] })))];
+      list(await entries.products())];
   },
 
   async allergens() {
-    await changed();
-    const all = (await get("allergens")).map(([i, seen, found]) => ({ i, seen, found, detail: h("div", { class: "delta" }, h("span", { class: "new" }, `+ Now lists ${allergenNames(found)}`)) }));
+    const all = await entries.allergens();
     const mine = ALLERGENS.filter(a => needs().includes(a)), out = h("div", {}), tabs = h("div", { class: "tabs", role: "group", "aria-label": "Allergen" });
     const pick = (names, button) => {
       for (const b of tabs.children) b.setAttribute("aria-pressed", b === button);
@@ -203,8 +212,8 @@ const pages = {
     const [recalled, health, swap, diet, brand] = await Promise.all([recalls(p), healthPanel(p), swapPanel(p), needsPanel(p), brandLink(p.brand)]);
     const alert = changes.find(c => c.now);
     return [p.name, h("div", { class: "top" }, h("div", { class: "stack" }, h("h1", {}, p.name),
-      h("p", { class: "meta" }, brand, " · ", [p.owner, s.categories[p.category], p.weight, `Barcode ${p.code}`].filter(Boolean).join(" · ")),
-      h("div", { class: "buttons" }, addButton({ code: p.code }), saveButton(p.code))), photo(p)),
+      h("p", { class: "meta" }, brand, " · ", [p.owner, s.categories[p.category], p.weight, p.kitchen && "Sold to schools and restaurants", `Barcode ${p.code}`].filter(Boolean).join(" · ")),
+      h("div", { class: "buttons" }, addButton({ code: p.code }), saveButton(p.code), shareButton(p.name, hasPage(p, s) && productPath(p.code)))), photo(p)),
       recalled, diet,
       alert && h("p", { class: "warn" }, h("b", {}, `Now lists ${allergenNames(alert.now)}. `), `A label first seen ${day(alert.seen)} names it, and the one before didn’t. The older label may have been incomplete.`),
       p.page && h("p", { class: "warn" }, `The brand’s SmartLabel page has a newer label, dated ${day(p.page[0])}. The grade uses USDA’s older one, so it may be out of date. `, h("a", { href: p.page[1] }, "See the SmartLabel page")),
