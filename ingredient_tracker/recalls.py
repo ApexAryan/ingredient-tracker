@@ -20,12 +20,14 @@ alerts.json   the alerts and the barcodes on their pages, for the next run
 """
 import gzip
 import html
+import http.client
 import json
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -47,19 +49,42 @@ SAME = 45         # days between an alert and the start of the recall in the rep
 clean = lambda text: " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(text or ""))).split())
 
 
-def fetch(url: str) -> str:
+def fetch_bytes(url: str) -> bytes:
+    """The whole answer. A connection that is cut off is tried again; a refusal is not."""
     request = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    for wait in (5, 20, None):
+    for wait in (5, 20, 60, None):
         try:
             with urllib.request.urlopen(request, timeout=90) as r:
-                return r.read().decode("utf-8", "replace")
+                return r.read()
         except urllib.error.HTTPError as e:
             if e.code in (401, 403, 404, 429) or wait is None:
                 raise
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if wait is None:
                 raise
         time.sleep(wait)
+
+
+def fetch(url: str) -> str:
+    return fetch_bytes(url).decode("utf-8", "replace")
+
+
+def product_list(ours: Path = Path("site/data/catalog.txt.gz"), kept: Path = Path("data/catalog.txt.gz")) -> list[str]:
+    """Barcode and brand of every product: from this copy of the site, else the live site, else the last one downloaded."""
+    unpack = lambda packed: gzip.decompress(packed).decode("utf-8").splitlines()
+    if ours.exists():
+        return unpack(ours.read_bytes())
+    try:
+        packed = fetch_bytes(CATALOG)
+        lines = unpack(packed)
+    except (OSError, EOFError, zlib.error, http.client.HTTPException) as e:
+        if not kept.exists():
+            raise
+        print(f"The product list didn't download ({e}), so the last one is used.")
+        return unpack(kept.read_bytes())
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_bytes(packed)
+    return lines
 
 
 # Barcodes
@@ -280,13 +305,7 @@ def build(raw_reports: list[dict], raw_alerts: list[dict], catalog: Catalog, see
 
 def main(out: Path, last: Path | None = None, only_reports: bool = False) -> None:
     today = datetime.now(timezone.utc).date()
-    local = Path("site/data/catalog.txt.gz")
-    if local.exists():
-        packed = local.read_bytes()
-    else:
-        with urllib.request.urlopen(urllib.request.Request(CATALOG, headers={"User-Agent": AGENT}), timeout=90) as r:
-            packed = r.read()
-    catalog = Catalog(gzip.decompress(packed).decode("utf-8").splitlines())
+    catalog = Catalog(product_list())
     before = last and last / "alerts.json"
     kept = json.loads(before.read_text(encoding="utf-8")) if before and before.exists() else {"pages": {}}
     # Any failure here stops the run, so the last good result stays in place and its date shows its age.

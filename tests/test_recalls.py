@@ -119,6 +119,42 @@ def test_a_failed_download_keeps_the_last_result(monkeypatch, tmp_path):
     assert (tmp_path / "status.json").read_text() == "last good result"
 
 
+def test_a_cut_off_download_is_tried_again(monkeypatch):
+    class Answer:
+        def __init__(self, read): self.read = read
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+
+    def cut(error):
+        def read(): raise error
+        return read
+
+    waits = []
+    monkeypatch.setattr(r.time, "sleep", waits.append)
+    answers = [Answer(cut(ConnectionResetError(54, "reset"))), Answer(cut(r.http.client.IncompleteRead(b"half"))), Answer(lambda: b"whole")]
+    monkeypatch.setattr(r.urllib.request, "urlopen", lambda *_, **__: answers.pop(0))
+    assert r.fetch("https://x") == "whole" and waits == [5, 20]
+    answers[:] = [Answer(cut(ConnectionResetError(54, "reset")))] * 4
+    with pytest.raises(ConnectionResetError):
+        r.fetch("https://x")
+    assert answers == []
+
+
+def test_the_last_product_list_is_used_when_the_download_fails(monkeypatch, tmp_path):
+    kept, ours = tmp_path / "data" / "kept.gz", tmp_path / "ours.gz"
+    monkeypatch.setattr(r, "fetch_bytes", lambda url: r.gzip.compress(b"1\tA\n2\tB"))
+    assert r.product_list(ours, kept) == ["1\tA", "2\tB"]
+
+    def broken(url): raise ConnectionResetError(54, "reset")
+    for bad in (broken, lambda url: r.gzip.compress(b"3\tC")[:-9], lambda url: b"<html>"):
+        monkeypatch.setattr(r, "fetch_bytes", bad)
+        assert r.product_list(ours, kept) == ["1\tA", "2\tB"]
+    kept.unlink()
+    monkeypatch.setattr(r, "fetch_bytes", broken)
+    with pytest.raises(ConnectionResetError):
+        r.product_list(ours, kept)
+
+
 def test_reports_only_never_asks_fdas_website(monkeypatch, tmp_path):
     """GitHub is refused there, so the alerts and their barcodes come from the last result."""
     asked = []
