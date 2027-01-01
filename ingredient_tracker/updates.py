@@ -8,12 +8,15 @@ data/updates/finished.json    the checks included in the last run that completed
 
 The API only returns each product's newest record. A label that is replaced between two checks is missed until the
 next full release, which has every version.
+
+Run it with python3 -m ingredient_tracker.updates to only look. It exits with 99 when there is nothing new.
 """
 import gzip
 import http.client
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -22,10 +25,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import DATA
+from . import releases
 from .releases import read, to_load, write
 
 API = "https://api.nal.usda.gov/fdc/v1/foods/search"
 FOLDER = DATA / "updates"
+NOTHING_NEW = 99  # exit code for "nothing to do"
 OVERLAP = 45      # days to look back, for records that were added late
 PER_PAGE = 200    # the most the API allows
 MOST = 10_000     # the API stops counting here, so a longer period is asked for in parts
@@ -131,3 +136,19 @@ def check(folder: Path = FOLDER, ask=ask, today: date | None = None) -> bool:
 def finish(folder: Path = FOLDER) -> None:
     if checks(folder):
         write(folder / "finished.json", checks(folder))
+
+
+def look() -> bool:
+    """Check both sources. True when a run is needed."""
+    release = releases.check()
+    print(f"releases: {', '.join(to_load())}{' (new)' if release else ''}")
+    if not key():
+        print("API: skipped, because FDC_API_KEY is not set")
+    new = check() if key() else bool(waiting())
+    if not (release or new):
+        print("nothing new to load")
+    return release or new
+
+
+if __name__ == "__main__":
+    sys.exit(0 if look() else NOTHING_NEW)

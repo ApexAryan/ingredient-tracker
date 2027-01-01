@@ -1,0 +1,91 @@
+# Looks for new USDA records every Monday. Most weeks there are none and it stops after a minute.
+# When there are some: update the tables, run every check, rebuild the site, publish it and save the tables for next time.
+# If anything fails, nothing is published and the live site stays as it is. The next run tries again.
+name: updates
+
+on:
+  schedule:
+    - cron: "23 13 * * 1" # GitHub may start it late
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the result online
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: updates
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
+  RUN: docker run --rm -v ./data:/app/data -v ./site:/app/site -e FDC_API_KEY -e SPARK_DRIVER_MEMORY=6g ingredient-tracker
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the saved tables
+        run: |
+          test -n "$FDC_API_KEY" || { echo "::error::The FDC_API_KEY secret is missing"; exit 1; }
+          ./state.sh get
+      - name: Look for new records
+        id: look
+        run: |
+          code=0; python3 -m ingredient_tracker.updates || code=$?
+          case $code in 0) echo "new=yes" >> "$GITHUB_OUTPUT" ;; 99) ;; *) exit $code ;; esac
+      - name: Build and test the code
+        if: steps.look.outputs.new
+        run: |
+          docker build -q --target app -t ingredient-tracker .
+          docker run --rm ingredient-tracker python -m pytest -q & unit=$!
+          docker run --rm ingredient-tracker python tests/smoke.py > smoke.log 2>&1 || { tail -40 smoke.log; exit 1; }
+          wait $unit
+      - name: Update the tables
+        if: steps.look.outputs.new
+        run: |
+          $RUN python -m ingredient_tracker update
+          $RUN dbt build
+          $RUN python -m ingredient_tracker.smartlabel refresh
+      - name: Check that the result is safe to publish
+        if: steps.look.outputs.new
+        run: $RUN python -m ingredient_tracker.guard
+      - name: Build the site
+        if: steps.look.outputs.new
+        run: |
+          mkdir -p site/data/recalls
+          git fetch -q --depth 1 origin recalls
+          for f in status recalls alerts; do git show "FETCH_HEAD:$f.json" > "site/data/recalls/$f.json"; done
+          $RUN python -m ingredient_tracker.site
+          sudo chown -R "$(id -u)" data site
+          node --test tests/*.test.mjs
+      - name: Publish
+        if: steps.look.outputs.new && (github.event_name == 'schedule' || inputs.publish)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ./publish_site.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
+          # GitHub only rebuilds a site by itself when a person pushes.
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" > /dev/null
+          want=$(python3 -c 'import json; print(json.load(open("site/data/summary.json"))["updated"])')
+          site=$(gh api "repos/${{ github.repository }}/pages" -q .html_url)
+          for try in $(seq 40); do
+            live=$(curl -fsS --compressed "${site}data/summary.json?$try" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("updated"))' || true)
+            test "$live" = "$want" && echo "Live: records up to $live" && exit 0
+            sleep 15
+          done
+          echo "::error::The site still shows records up to $live instead of $want"; exit 1
+      - name: Save the tables for next time
+        if: steps.look.outputs.new && (github.event_name == 'schedule' || inputs.publish)
+        run: |
+          $RUN python -m ingredient_tracker.guard save
+          $RUN python -m ingredient_tracker finish
+          $RUN python -m ingredient_tracker trim
+          sudo chown -R "$(id -u)" data
+          ./state.sh put

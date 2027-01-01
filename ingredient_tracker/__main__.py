@@ -1,4 +1,4 @@
-"""Command line: python -m ingredient_tracker {check,download,bronze,records,merge,history,changes,nutrition,health,swaps,report,finish,all,update,sample,final-sample}"""
+"""Command line: python -m ingredient_tracker {check,download,bronze,records,merge,history,changes,nutrition,health,swaps,report,finish,trim,all,update,sample,final-sample}"""
 import argparse
 import hashlib
 import shutil
@@ -15,19 +15,11 @@ from .changes import ingredient_changes
 from .spark import get_spark
 
 
-NOTHING_NEW = 99  # Airflow marks a task that exits with 99 as skipped, along with the tasks after it.
+NOTHING_NEW = updates.NOTHING_NEW  # Airflow marks a task that exits with 99 as skipped, along with the tasks after it.
 
 
 def run_check(force=False):
-    release = releases.check()
-    print(f"releases: {', '.join(releases.to_load())}{' (new)' if release else ''}")
-    if updates.key():
-        new = updates.check()
-    else:
-        print("API: skipped, because FDC_API_KEY is not set")
-        new = bool(updates.waiting())
-    if not (release or new or force):
-        print("nothing new to load")
+    if not updates.look() and not force:
         sys.exit(NOTHING_NEW)
 
 
@@ -75,6 +67,10 @@ def run_merge(force=False):
         sys.exit(NOTHING_NEW)
     new, changed = records.add_new(get_spark(), config.SILVER, days)
     print(f"merged {', '.join(days)}: {new:,} new records, {changed:,} changed")
+
+
+def run_trim():
+    records.trim(get_spark(), config.SILVER)
 
 
 def run_history():
@@ -175,10 +171,11 @@ def run_final_sample():
 
 
 LATER = {"history": run_history, "changes": run_changes, "nutrition": run_nutrition, "health": run_health, "swaps": run_swaps, "report": run_report}
-# "all" loads the release files. "update" only adds the records that "check" found.
+# "all" loads the release files. "update" only adds the records that "check" found,
+# unless there is a new release or no table to add them to.
 # Drawing the labeling sample is a one-time step, so it is separate.
 CHAINS = {"all": {"download": run_download, "bronze": run_bronze, "records": run_records} | LATER, "update": {"merge": run_merge} | LATER}
-STEPS = CHAINS["all"] | CHAINS["update"] | {"check": run_check, "finish": run_finish, "sample": run_sample, "final-sample": run_final_sample}
+STEPS = CHAINS["all"] | CHAINS["update"] | {"check": run_check, "finish": run_finish, "sample": run_sample, "final-sample": run_final_sample, "trim": run_trim}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(prog="ingredient_tracker")
@@ -188,7 +185,8 @@ if __name__ == "__main__":
     args = ap.parse_args()
     if args.step in CHAINS:
         # A fresh process per step, so one step's memory is released before the next begins.
-        for name in CHAINS[args.step]:
+        full = args.step == "all" or releases.waiting() or not (config.SILVER / "records" / "_delta_log").exists()
+        for name in CHAINS["all" if full else "update"]:
             if code := subprocess.call([sys.executable, "-m", "ingredient_tracker", name]):
                 sys.exit(code)
     else:

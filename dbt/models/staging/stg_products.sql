@@ -9,5 +9,6 @@ select
     latest_fdc_id,
     first_seen,
     last_verified,
+    records as record_count,
     ingredient_versions as version_count
 from {{ source('silver', 'products') }}

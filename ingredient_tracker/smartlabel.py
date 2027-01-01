@@ -2,6 +2,7 @@
 
     python -m ingredient_tracker.smartlabel collect   # slow: about one request a second per site
     python -m ingredient_tracker.smartlabel compare   # each new label against USDA's newest one
+    python -m ingredient_tracker.smartlabel refresh   # the same, after USDA's records changed and without the saved pages
 
 SmartLabel's terms only allow this with written permission, so get your own before running "collect".
 It obeys robots.txt, never retries a refusal, and can be stopped and started again.
@@ -286,10 +287,10 @@ def real_change(product: str, old: str, new: str) -> Comparison:
     return Comparison(c.kind if added or removed else "wording", added, removed, c.lost_organic)
 
 
-def compare_all() -> dict:
+def compare_all(pages: dict[str, dict]) -> dict:
     """One entry per product with a newer SmartLabel list, whether or not the ingredients changed."""
     ours, out = {b: rest for b, *rest in usda_products().values()}, []
-    for barcode, page in sorted(newest(read_lines(PAGES)).items()):
+    for barcode, page in sorted(pages.items()):
         if barcode not in ours or not ours[barcode][1] or page["date"] <= ours[barcode][0]:
             continue
         c = real_change(ours[barcode][2], ours[barcode][1], page["text"])
@@ -304,10 +305,17 @@ def compare_all() -> dict:
     return {"newer labels": len(out), "with a change": sum(x["is_real"] for x in out)}
 
 
+def saved() -> dict[str, dict]:
+    """The labels in changes.json. One that USDA has caught up with is left out of the next comparison for good."""
+    return {x["barcode"]: {"date": x["date"], "url": x["url"], "text": x["new"]} for x in json.loads(CHANGES.read_text(encoding="utf-8"))}
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["collect"]:
         collect()
     elif sys.argv[1:] == ["compare"]:
-        print(compare_all())
+        print(compare_all(newest(read_lines(PAGES))))
+    elif sys.argv[1:] == ["refresh"]:
+        print(compare_all(saved()))
     else:
         sys.exit(__doc__)

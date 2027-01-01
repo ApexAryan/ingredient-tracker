@@ -85,9 +85,15 @@ def test_compare_uses_only_newer_labels(tmp_path, monkeypatch):
     monkeypatch.setattr(s, "DATA", tmp_path)
     monkeypatch.setattr(s, "PAGES", tmp_path / "pages.jsonl")
     monkeypatch.setattr(s, "CHANGES", tmp_path / "changes.json")
-    assert s.compare_all() == {"newer labels": 2, "with a change": 1}
+    assert s.compare_all(s.newest(s.read_lines(s.PAGES))) == {"newer labels": 2, "with a change": 1}
     changed = json.loads((tmp_path / "changes.json").read_text())[0]
     assert (changed["removed"], changed["added"]) == (["RED 40"], ["BEET JUICE"])
+    # USDA then gets a newer label for one of the two. The other is compared again without the saved pages.
+    (tmp_path / "pages.jsonl").unlink()
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as db:
+        db.sql("update dim_products set last_verified = date '2026-11-19' where barcode = '001'")
+        db.sql("update dim_products set current_ingredients = 'SALT' where barcode = '003'")
+    assert s.compare_all(s.saved()) == {"newer labels": 1, "with a change": 1}
 
 
 @pytest.mark.parametrize("old, new", [

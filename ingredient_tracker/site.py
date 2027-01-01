@@ -160,6 +160,7 @@ def export(db: duckdb.DuckDBPyConnection, out: Path = OUT, smartlabel: list[dict
         "changes": q("select count(*) from fct_ingredient_changes")[0][0],
         "changed": sum(any(c[2] for c in changes[p[0]]) for p in products),
         "smartlabel": len(newer), "smartlabelChanged": sum(x["is_real"] for x in smartlabel),
+        "updated": q("select max(last_verified) from dim_products")[0][0],  # USDA's newest record
         "latest": max(changes[p[0]][0][0] for p in products),
         "dyes": len(dyes), "organic": len(organic), "allergens": len(allergens),
     }

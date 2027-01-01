@@ -111,7 +111,10 @@ def test_merging_twice_changes_nothing(spark, folder, monkeypatch, tmp_path):
     rows, amounts = records.from_api(spark, ["2026-11-20"])
     records.replace(clean_records(rows.where("fdc_id = 1")), tmp_path, "records")
     records.replace(records.nutrition.facts(amounts, rows.where("fdc_id = 1")), tmp_path, "facts")
-    assert records.add_new(spark, tmp_path, ["2026-11-20"]) == (1, 0)
+    records.merge(spark, clean_records(rows), tmp_path, "records")  # a run that stopped before the second table
+    assert records.read(spark, tmp_path, "facts").count() == 1
+    assert records.add_new(spark, tmp_path, ["2026-11-20"]) == (0, 0)
+    assert records.read(spark, tmp_path, "facts").count() == 2
     first = records.version(spark, tmp_path, "records")
     assert records.add_new(spark, tmp_path, ["2026-11-20"]) == (0, 0)
     got = {r.fdc_id: r for r in records.read(spark, tmp_path, "records").collect()}

@@ -1,6 +1,6 @@
 RUN = docker compose run --rm spark
 
-.PHONY: build test download bronze records history changes nutrition health swaps report all update dbt smoke airflow airflow-stop test-dag site site-publish smartlabel site-open site-test recalls recalls-publish photos snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
+.PHONY: build test download bronze records history changes nutrition health swaps report all update dbt guard smoke airflow airflow-stop test-dag state site site-publish smartlabel site-open site-test recalls recalls-publish photos snowflake snowflake-load snowflake-dbt snowflake-compare sample label score final-sample label-final
 build:    ; docker compose build
 test:     ; $(RUN) python -m pytest -q
 download: ; $(RUN) python -m ingredient_tracker download
@@ -13,9 +13,12 @@ health:   ; $(RUN) python -m ingredient_tracker health
 swaps:    ; $(RUN) python -m ingredient_tracker swaps
 report:   ; $(RUN) python -m ingredient_tracker report
 all:      ; $(RUN) sh -c "python -m ingredient_tracker all && dbt build && python -m ingredient_tracker finish"
-update:   ; $(RUN) sh -c "python -m ingredient_tracker check && python -m ingredient_tracker update && dbt build && python -m ingredient_tracker finish"
+update:   ; $(RUN) sh -c "python -m ingredient_tracker check && python -m ingredient_tracker update && dbt build && python -m ingredient_tracker.smartlabel refresh && python -m ingredient_tracker finish"
 dbt:      ; $(RUN) dbt build
 smoke:    ; $(RUN) python tests/smoke.py
+
+guard:     ; $(RUN) python -m ingredient_tracker.guard
+state:     ; ./state.sh get
 
 site-test: ; node --test tests/*.test.mjs
 site:      ; $(RUN) python -m ingredient_tracker.site

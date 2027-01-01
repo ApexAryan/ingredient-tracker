@@ -94,3 +94,10 @@ def missed(spark: SparkSession, silver: Path, before: int, since: str) -> tuple[
     """After a full load: how many records published after `since` were not there before it, and how many there are."""
     recent = read(spark, silver, "records").where(F.col("record_date") > since).select("fdc_id").cache()
     return recent.join(read(spark, silver, "records", before), "fdc_id", "left_anti").count(), recent.count()
+
+
+def trim(spark: SparkSession, silver: Path) -> None:
+    """Drop the files of earlier versions, so that only the newest is kept and uploaded."""
+    spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "false")
+    for table in ("records", "facts"):
+        spark.sql(f"vacuum {name(silver, table)} retain 0 hours")
