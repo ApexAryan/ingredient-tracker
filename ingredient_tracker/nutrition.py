@@ -75,9 +75,25 @@ def status(serving: float | None, kcal, protein, carbs, fat, saturated_fat, suga
     return "ok" if low * 0.8 - room <= kcal <= high * 1.2 + room else "implausible"
 
 
+SUGARS = re.compile(r"\b(?:sugar|sucrose|corn syrup|honey|molasses|cane juice|cane syrup|agave|maple syrup)\b", re.I)
+NOT_SUGAR = re.compile(r"sugar[- ]free|no sugar|zero sugar|sugar alcohol", re.I)
+
+
+def hides_sugar(ingredients: str | None, serving: float | None, kcal, carbs, sugar) -> bool:
+    """All zeros, though a sugar is one of the first three ingredients: USDA has records like this for regular Coke.
+
+    A label may round a small serving down to zero, so those are believed."""
+    if kcal or carbs or sugar or not serving or serving <= 5:
+        return False
+    first = " , ".join(re.split(r",(?![^(\[]*[)\]])", ingredients or "")[:3])
+    return bool(SUGARS.search(first)) and not NOT_SUGAR.search(first)
+
+
 @F.udf(T.StringType())
-def status_udf(*values):
-    return status(*values)
+def status_udf(ingredients, serving, *values):
+    found = status(serving, *values)
+    kcal, _, carbs, _, _, sugar, *_ = values
+    return "implausible" if found == "ok" and hides_sugar(ingredients, serving, kcal, carbs, sugar) else found
 
 
 @F.udf(T.StructType([T.StructField("amount", T.DoubleType()), T.StructField("unit", T.StringType())]))
@@ -109,7 +125,7 @@ def nutrition(products: DataFrame, nutrients: DataFrame, branded: DataFrame) -> 
     )
     for code, name in NUTRIENTS.items():
         wide = wide.withColumnRenamed(str(code), name)
-    serving = branded.select(F.col("fdc_id").cast("long").alias("fdc_id"), *[text(c) for c in SERVING])
+    serving = branded.select(F.col("fdc_id").cast("long").alias("fdc_id"), text("ingredients"), *[text(c) for c in SERVING])
     df = names.join(wide, "fdc_id", "left").join(serving, "fdc_id", "left")
 
     # Small labels may leave a line out if they say "not a significant source of ...". That means about zero.
@@ -127,7 +143,7 @@ def nutrition(products: DataFrame, nutrients: DataFrame, branded: DataFrame) -> 
     return (
         df.withColumn("serving_unit", known[unit])
         .withColumn("serving_size", F.when(F.col("serving_unit").isNotNull() & (size > 0), size))
-        .withColumn("status", status_udf("serving_size", *REQUIRED, "fiber", "sugar_alcohol"))
+        .withColumn("status", status_udf("ingredients", "serving_size", *REQUIRED, "fiber", "sugar_alcohol"))
         .withColumn("package", package_udf("package_weight"))
         .select("barcode", "fdc_id", "status", *NUTRIENTS.values(), "serving_size", "serving_unit",
                 F.col("household_serving_fulltext").alias("household_serving"),

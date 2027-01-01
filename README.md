@@ -13,11 +13,11 @@ scanner. A grocery cart adds up the nutrition for a day, week or month and says 
 - **964** products that listed a numbered dye such as Red 40 before and don't now (812 from USDA data alone)
 - **81.5%** precision and **97.4%** recall on 200 held-out USDA changes, labeled by AI
   ([how it was measured](#measuring-accuracy))
-- **410,033** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
+- **409,937** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
   87.3% for the Nutri-Score formula it is based on, judged by AI ([how it was tested](#health-grade))
-- **327,346** products with a healthier swap
+- **327,126** products with a healthier swap
 - **4,525** FDA recalls since 2024, with the reports checked daily. They name **617** of these products by barcode, 104 in a recall still open
-  (December 30, 2026)
+  (January 1, 2027)
 - **129,207** products with a photo
 
 ```mermaid
@@ -291,7 +291,7 @@ The same dbt models run on Snowflake. Nothing else in the project depends on it.
 ![The first five tables and three views dbt built, listed in Snowflake](docs/snowflake-tables.png)
 
 <details>
-<summary>dbt output from Snowflake before grades and swaps were added: all 37 steps passed (December 30, 2026)</summary>
+<summary>dbt output from Snowflake before grades and swaps were added: all 37 steps passed (January 1, 2027)</summary>
 
 With grades, swaps and brands there are 68 steps, and all pass. Lines that only say a step started are left out.
 

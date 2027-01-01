@@ -204,6 +204,14 @@ def is_food(alert: dict) -> bool:
     return "Food & Beverages" in kinds and "Animal" not in kinds
 
 
+def keep_older(now: list[dict], before: list[dict], today: date) -> list[dict]:
+    """Each January FDA drops alerts from earlier years from its list. The ones already read are kept.
+    A missing alert from the last year is left out, because FDA may have taken it back."""
+    listed = {a["path"] for a in now}
+    old = lambda a: (today - datetime.strptime(a["field_change_date_2"], "%m/%d/%Y").date()).days > OLD
+    return now + [a for a in before if a["path"] not in listed and old(a)]
+
+
 def announcement(page: str) -> str:
     """The text of an alert between its heading and the company's contact details, without FDA's own phone numbers."""
     start = page.find("Company Announcement</h2>")
@@ -315,7 +323,7 @@ def main(out: Path, last: Path | None = None, only_reports: bool = False) -> Non
         older = json.loads(fetch(ALERTS))
         time.sleep(PAUSE)
         newest = {a["path"].removeprefix(FDA): a for a in [*older, *table_alerts(fetch(TABLE))]}
-        alerts, read = [{k: a[k] for k in FIELDS} for a in newest.values() if is_food(a)], read_pages
+        alerts, read = keep_older([{k: a[k] for k in FIELDS} for a in newest.values() if is_food(a)], kept.get("alerts", []), today), read_pages
         kept["checked"] = datetime.now(timezone.utc).isoformat(timespec="minutes")
     found = reports(today)
     if len(alerts) < 300 or len(found) < 3000:

@@ -85,6 +85,11 @@ def test_pet_food_and_drugs_are_left_out():
     assert build([], [alert(field_regulated_product_field="Animal &amp; Veterinary, Food &amp; Beverages"), alert(field_regulated_product_field="Drugs")])[1]["recalls"] == []
 
 
+def test_older_alerts_stay_when_fda_drops_them():
+    now, last_year, recent = alert(path="a"), alert(path="b", field_change_date_2="06/01/2024"), alert(path="c", field_change_date_2="11/01/2026")
+    assert [a["path"] for a in r.keep_older([now], [now, last_year, recent], TODAY)] == ["a", "b"]
+
+
 def test_fdas_table():
     cells = ["<time>12/30/2026</time>", '<a href="/safety/x/cheese">Point Reyes</a>', "Soft Cheese", "Food &amp; Beverages", "Listeria", "Giacomini", "", ""]
     page = "<table><tr><th>Date</th></tr><tr>" + "".join(f'<td class="a">{c}</td>' for c in cells) + "</tr></table>"
