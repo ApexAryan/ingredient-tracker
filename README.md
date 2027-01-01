@@ -1,10 +1,10 @@
 # Ingredient Tracker
 
 Grades how healthy US packaged foods are, finds a similar product that grades better, and shows what changed
-in their ingredients. It checks FDA recall reports every day, warns when a newer label lists an allergen, and has a barcode
+in their ingredients. It loads new USDA records every month by itself, checks FDA recall reports every day, warns when a newer label lists an allergen, and has a barcode
 scanner. A grocery cart adds up the nutrition for a day, week or month and says what is missing.
 
-**[See the live site](https://apexaryan.github.io/ingredient-tracker/)**
+**[See the live site](https://aryanchaubey.com/ingredient-tracker/)**
 
 ![The home page, showing a snack that replaced Red 40 and Blue 1 with fruit and vegetable colors](docs/home.jpg)
 
@@ -22,7 +22,9 @@ scanner. A grocery cart adds up the nutrition for a day, week or month and says 
 
 ```mermaid
 flowchart LR
-  USDA[USDA releases] --> Spark[PySpark<br>clean, build history, compare labels]
+  USDA[USDA releases<br>twice a year] -->|full load| Delta[(Delta Lake<br>records and facts)]
+  API[USDA API<br>monthly records] -->|merge| Delta
+  Delta --> Spark[PySpark<br>build history, compare labels]
   Spark --> Parquet[(Parquet)]
   Parquet --> Grades[Python<br>health grades and swaps]
   Grades --> Parquet
@@ -32,8 +34,7 @@ flowchart LR
   SmartLabel[Brands' SmartLabel pages] --> Site
   Photos[Open Food Facts photo links] --> Site
   FDA[FDA recall reports] --> Daily[GitHub Actions<br>daily check] --> Site
-  Airflow[Airflow<br>checks weekly for a new release] -.-> Spark
-  Airflow -.-> DuckDB
+  Weekly[GitHub Actions or Airflow<br>weekly check] -.-> Delta
 ```
 
 ## Run it
@@ -56,8 +57,10 @@ make site-open
 |---|---|---|
 | `download` | `data/raw/` | Fetches each USDA release and checks the zip |
 | `bronze` | `data/bronze/` | Converts to Parquet; fails if the row count differs from the CSV |
+| `records` | `data/silver/records`, `facts` | Full load: cleans every release into two Delta Lake tables |
+| `merge` | the same two tables | Between releases: merges only the new records from USDA's API |
 | `history` | `data/silver/` | Builds the tables below, then checks them |
-| `changes` | `data/silver/ingredient_changes` | Parses each list and compares it with the one before |
+| `changes` | `data/silver/ingredient_changes` | Parses each list and compares it with the one before. Pairs compared in an earlier run are reused |
 | `nutrition` | `data/silver/nutrition` | Reads the nutrition facts and marks ones that are missing or can't be right |
 | `health` | `data/silver/health` | Grades each product from A to E, with the points behind it |
 | `swaps` | `data/silver/swaps` | Finds up to 8 healthier products close to each one |
@@ -66,7 +69,29 @@ make site-open
 - **`ingredient_versions`**: one row per period an ingredient list was in effect
 - **`records`**: the cleaned USDA records behind both
 
-New releases are found on USDA's download page by the `check` step, which Airflow runs every week.
+## Monthly updates
+
+USDA publishes its full files about twice a year, but adds records every month. `make update` asks USDA's API for everything
+published since shortly before the newest record here, saves the answer, and merges it into the Delta tables by USDA's record
+number. Running it twice changes nothing. When there is a new full release, it loads that from scratch instead.
+
+It needs a free [API key](https://fdc.nal.usda.gov/api-key-signup) in `.env`: `FDC_API_KEY=...`
+
+**Every Monday on GitHub** (`.github/workflows/updates.yml`): most weeks there is nothing new and it stops after a minute.
+Otherwise it runs every test, updates the tables, rebuilds the site and publishes it. It publishes nothing if a test fails, the
+number of products drops, a batch is far larger than in any month so far, or an unusual share of labels count as changed
+(`ingredient_tracker/guard.py`). Its tables are kept on this repo's `state` release. `make state` copies them to a computer.
+
+| Check (`tests/backtest.py`) | Result |
+|---|---|
+| Start from August 2026, merge the 3,571 records of September and October in three mixed batches, and compare with a full load | All six tables equal, row for row |
+| The same pairs of labels are not compared twice | 8 seconds instead of 53 |
+
+**Limits:** the API only returns each product's newest record, so a label that is replaced between two checks is missed until
+the next full release. Updates add about 2,000 records a month. They don't make old labels current, because many brands no
+longer send theirs to USDA.
+
+## What counts as a change
 
 An ingredient that stays but is no longer called organic is listed in `lost_organic`. It is kept
 separate from real changes. Labels that use footnotes ("HONEY*") are skipped, because the
@@ -199,10 +224,17 @@ pages but not in lists.
 
 Setting `PHOTOS` to `false` in `site/photos.js` turns them all off.
 
-## Scanner, saved products and brands
+## Search, sharing, scanner and brands
 
 - **Scanner:** reads barcodes on the device with the browser's own reader, or with
   [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT, in `site/vendor/`) where there is none. The picture never leaves it.
+- **Search:** products for schools and restaurants come last, names with the whole phrase come first, and a word nobody uses is
+  swapped for the closest common one ("cherios"). 60 searches were written down with the right kind of first result before
+  anything was changed. The first result was right in **35** of them, and now in **55**. On the 20 that were not looked at while
+  tuning, it went from 9 to 17. An AI wrote the searches. Run them with `make search-test`.
+- **Pages to share:** 8,009 products with a recent label, a grade and a photo, and every brand, also have a small page that works
+  without JavaScript, so links show a proper title and search engines can read them (`ingredient_tracker/pages.mjs`).
+- **What's new:** one page per month with its label changes, dropped dyes, new allergens and recalls.
 - **My products:** saved in the browser, with new recalls and label changes marked since the last visit.
 - **Brands:** 20 or more products gets a brand a page. Two brands are only compared within one category, because a candy brand
   would always lose to a vegetable brand.
@@ -239,12 +271,15 @@ make airflow
 Then open http://localhost:8081. There is no login, because the page is only reachable from this
 computer. Stop it with `make airflow-stop`.
 
-Every Monday the pipeline checks USDA's download page. USDA publishes about twice a year, so most
-weeks the first step finds nothing and the rest are skipped. When a new release appears, it runs:
+This is the same weekly check as on GitHub, for running it on your own computer. Most weeks the first step finds nothing and the
+rest are skipped. Otherwise one of two branches runs:
 
-`check → download → bronze → history → changes → nutrition → health → swaps → dbt_build → report → finish`
+- **New full release:** `check → download → bronze → records → history → …`
+- **New records from the API:** `check → merge → history → …`
 
-- A release only counts as done after `finish`, so a run that fails is tried again the next week.
+Both go on with `history → changes → nutrition → health → swaps → dbt_build → report → finish`
+
+- A release or batch only counts as done after `finish`, so a run that fails is tried again the next week.
 - To rebuild with nothing new, for example after changing the parser, trigger it with `force` on.
 - It only runs while Docker and this computer are on.
 - Each new release takes about 2 GB of disk space.
@@ -257,9 +292,9 @@ make site-open   # http://localhost:8770, on this computer only
 ```
 
 `site/` is plain HTML, CSS and JavaScript with no server or build step. `make site` writes about 500 MB
-to `site/data/`, split into about 25,000 small files so the browser loads only what a page needs. That folder is not in
+to `site/data/`, split into about 25,000 small files, and about 11,000 shareable pages, so the browser loads only what a page needs. That folder is not in
 git, because it can always be rebuilt. Run `make site` again after new data is loaded, then
-`make site-publish` to update the live site on GitHub Pages.
+`make site-publish` to update the live site on GitHub Pages. It refuses if the weekly job has already published newer data.
 
 ## Newer labels from SmartLabel
 
@@ -271,6 +306,8 @@ is older than 2024. That raises the share to about 5.5%.
 make smartlabel   # reads the pages, then compares each with USDA's newest label
 make site
 ```
+
+After USDA's records change, `make update` compares the saved labels again and drops those USDA has caught up with.
 
 - **Permission:** SmartLabel's terms only allow this with written permission, which this project has.
   Get your own before running it.
@@ -313,6 +350,7 @@ the nine tables with the local copy. The few places where the two databases need
 
 ## Things to know about the data
 
+- USDA adds records once a month, usually on a Thursday.
 - Each USDA release is cumulative. The October 2026 file contains every April 2026 record,
   unchanged, so history comes from inside the file, not from comparing files.
 - Most USDA records are old. Only about 4% of products have one from 2024 or later, so

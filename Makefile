@@ -13,7 +13,7 @@ health:   ; $(RUN) python -m ingredient_tracker health
 swaps:    ; $(RUN) python -m ingredient_tracker swaps
 report:   ; $(RUN) python -m ingredient_tracker report
 all:      ; $(RUN) sh -c "python -m ingredient_tracker all && dbt build && python -m ingredient_tracker finish"
-update:   ; $(RUN) sh -c "python -m ingredient_tracker check && python -m ingredient_tracker update && dbt build && python -m ingredient_tracker.smartlabel refresh && python -m ingredient_tracker finish"
+update:   ; $(RUN) sh -c "python -m ingredient_tracker check; c=\$$?; [ \$$c = 99 ] && exit 0; [ \$$c = 0 ] && python -m ingredient_tracker update && dbt build && python -m ingredient_tracker.smartlabel refresh && python -m ingredient_tracker finish"
 dbt:      ; $(RUN) dbt build
 smoke:    ; $(RUN) python tests/smoke.py
 
