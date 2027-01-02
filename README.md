@@ -85,6 +85,7 @@ number of products drops, a batch is far larger than in any month so far, or an 
 | Check (`tests/backtest.py`) | Result |
 |---|---|
 | Start from August 2026, merge the 3,571 records of September and October in three mixed batches, and compare with a full load | All six tables equal, row for row |
+| Start from August 2026, add September and October from USDA's API, and compare with the October download | No wrong current label. 672 products were missing, all because USDA had published an even newer record for them by the day of the test, which the next update loads |
 | The same pairs of labels are not compared twice | 8 seconds instead of 53 |
 
 **Limits:** the API only returns each product's newest record, so a label that is replaced between two checks is missed until
