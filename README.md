@@ -8,17 +8,19 @@ scanner. A grocery cart adds up the nutrition for a day, week or month and says 
 
 ![The home page, showing a snack that replaced Red 40 and Blue 1 with fruit and vegetable colors](docs/home.jpg)
 
-- **442,131** US products compared, with **54,164** ingredient changes found on 39,727 of them
+- **442,254** US products compared, with **54,662** ingredient changes found on 39,913 of them
 - **6,414** newer labels added from brands' SmartLabel pages, **3,009** of them with a change
-- **964** products that listed a numbered dye such as Red 40 before and don't now (812 from USDA data alone)
+- **1,043** products that listed a numbered dye such as Red 40 before and don't now (891 from USDA data alone)
 - **81.5%** precision and **97.4%** recall on 200 held-out USDA changes, labeled by AI
   ([how it was measured](#measuring-accuracy))
-- **409,937** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
+- **410,095** products with a health grade. It picked the healthier of two foods **92.0%** of the time, against
   87.3% for the Nutri-Score formula it is based on, judged by AI ([how it was tested](#health-grade))
-- **327,126** products with a healthier swap
+- **327,232** products with a healthier swap
 - **4,525** FDA recalls since 2024, with the reports checked daily. They name **617** of these products by barcode, 104 in a recall still open
   (January 1, 2027)
 - **129,207** products with a photo
+
+Counted on January 1, 2027, with USDA records up to December 17, 2026. The site shows the current numbers.
 
 ```mermaid
 flowchart LR
@@ -233,7 +235,7 @@ Setting `PHOTOS` to `false` in `site/photos.js` turns them all off.
   swapped for the closest common one ("cherios"). 60 searches were written down with the right kind of first result before
   anything was changed. The first result was right in **35** of them, and now in **55**. On the 20 that were not looked at while
   tuning, it went from 9 to 17. An AI wrote the searches. Run them with `make search-test`.
-- **Pages to share:** 8,009 products with a recent label, a grade and a photo, and every brand, also have a small page that works
+- **Pages to share:** About 8,000 products with a recent label, a grade and a photo, and every brand, also have a small page that works
   without JavaScript, so links show a proper title and search engines can read them (`ingredient_tracker/pages.mjs`).
 - **What's new:** one page per month with its label changes, dropped dyes, new allergens and recalls.
 - **My products:** saved in the browser, with new recalls and label changes marked since the last visit.
